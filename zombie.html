@@ -442,33 +442,14 @@
         <div class="menu-screen show" id="menu-main">
             <div class="menu-logo">
                 <h1>OUTBREAK</h1>
-                <div class="menu-tag">HOLD THE CORDON · HARVEST THE SWARM</div>
             </div>
             <div class="menu-buttons">
                 <button class="xp-btn" id="m-play">:play: PLAY</button>
-                <button class="xp-btn grey" id="m-howto">:book: HOW TO PLAY</button>
                 <button class="xp-btn grey" id="m-test">:bolt: TEST MODE: OFF</button>
                 <button class="xp-btn grey" id="m-map">:map: MAP: AUTO</button>
                 <button class="xp-btn blood" id="m-back-main">:arrow_l: MAIN GAME</button>
             </div>
-            <div class="menu-footer">Cordon: Outbreak Mode — all abilities unlocked.<br>UI art: MoonRoar by Studios SoulAres · Zombie &amp; character sprites: CraftPix</div>
-        </div>
-        <div class="menu-screen" id="menu-howto">
-            <button class="xp-btn" id="m-back">:arrow_l: BACK</button>
-            <div class="xp-window">
-                <div class="xp-title">How to Survive</div>
-                <div class="xp-body">
-                    <h2>The Swarm</h2>
-                    <p style="text-align:left">
-                        Zombies stream in from the map edges and head for your officers or the station.<br><br>
-                        <b>Supply crates</b> drop onto the road network. Walk any officer over one to bank its contents.<br><br>
-                        <b>Test-Subject Grabbers</b> seize live zombies and drag them back to the station for supplies.<br><br>
-                        <b>Acid officers</b> spray a dissolving cone that eats through a crowd. The <b>Acid Cannon van</b> drives the cordon and blasts anything nearby, while the <b>Mobile Shooter van</b> parks and deploys two gunners. Both carry limited ammo: when they run dry they drive back to the station and park for a 3-second refill that costs supplies. <b>K9</b> hunts runners and the <b>ambulance</b> (from the Station panel) patches up wounded syndicates.<br><br>
-                        <b>Wounded officers</b> fall back to the station on their own and heal there. Healing costs supplies, so keep banking crates. You can also recall hurt officers early from the Station panel.<br><br>
-                        Use <b>formations</b>, <b>junction posts</b>, and <b>ALL OUT</b> to hold the line.
-                    </p>
-                </div>
-            </div>
+            <div class="menu-footer">UI art: MoonRoar by Studios SoulAres · Zombie &amp; character sprites: CraftPix</div>
         </div>
     </div>
 
@@ -616,7 +597,7 @@ const WATER_CANNON_DAMAGE_PER_TICK = 18;
 const WATER_CANNON_PUSH_PER_TICK = TILE * 0.32;
 
 const RUBBER_BULLET_RANGE = TILE * 7.5;
-const RUBBER_BULLET_COOLDOWN = 2.0;
+const RUBBER_BULLET_COOLDOWN = 0.5;   // each gunner fires every half second
 const RUBBER_BULLET_DAMAGE = 9;
 const RUBBER_BULLET_STUN = 0.6;
 // Vehicle + gunner health (zombies can now attack them). Tune these to make the vehicles tougher or weaker.
@@ -630,7 +611,7 @@ const GUNNER_CARRY = 1.0;        // arm angle (radians) when a gunner has nothin
 // Acid cannon: tank is spent a little on every spray tick. Mobile shooter: 1 round per shot.
 const ACID_TANK_MAX = 100;          // full tank
 const ACID_TANK_PER_TICK = 0.5;     // used each 0.1s while spraying  (~27 sprays per tank)
-const SHOOTER_AMMO_MAX = 200;       // rounds in a full load  (2 gunners x 1 shot / 2s = lasts ~3 minutes of non-stop fire)
+const SHOOTER_AMMO_MAX = 720;       // rounds in a full load  (2 gunners x 2 shots a second = lasts ~3 minutes of non-stop fire)
 const REFILL_SECONDS = 3.0;         // time parked at the station for a full refill
 const ACID_REFILL_COST = 18;        // supplies for a COMPLETELY empty tank (less if partly full)
 const SHOOTER_REFILL_COST = 14;     // supplies for a COMPLETELY empty magazine (less if partly full)
@@ -1779,7 +1760,7 @@ function drawLaneMarkings(t){
     L.junctions.forEach(j => {
         if (!j.vBottomEntry || !j.arms.s) return;
         if (gw) t.drawImage(gw, j.x - 56, j.y + half + 3, 112, 40);
-        if (slow && MAP_H * TILE > j.y + half + 140) t.drawImage(slow, j.x - 28, j.y + half + 62, 70 * 0.8, 64 * 0.8);
+        if (slow && MAP_H * TILE > j.y + half + 140) t.drawImage(slow, j.x - half/2 - 24, j.y + half + 62, 48, 46);   // centred in the left-hand lane (was straddling the centre line)
     });
 }
 function drawBuildingImg(t, b, px, py, alpha){
@@ -2073,7 +2054,7 @@ function getAcidTarget(idx, forceFresh){
         let ax = 0, ay = 0, n = 0;
         for (const o of game.officers){
             if (!o.alive || o.isAllOut || o.state !== 'active') continue;
-            if (!game.mergedMode && o.syndicateIndex !== idx) continue;
+            if (hostOf(o.syndicateIndex) !== hostOf(idx)) continue;
             ax += o.x; ay += o.y; n++;
         }
         if (n > 0){ ax /= n; ay /= n; } else { ax = sy.commandX; ay = sy.commandY; }
@@ -2225,8 +2206,7 @@ class Officer {
         return true;
     }
     mySyndicate(){
-        if (game.mergedMode) return game.syndicates[game.mergedIntoIndex] || game.syndicates[0];
-        return game.syndicates[this.syndicateIndex] || game.syndicates[0];
+        return game.syndicates[hostOf(this.syndicateIndex)] || game.syndicates[0];
     }
     update(dt){
         if (!this.alive) return;
@@ -2292,7 +2272,7 @@ class Officer {
                 const now = performance.now();
                 if (!game._noSupplyToastAt || now - game._noSupplyToastAt > 9000){
                     game._noSupplyToastAt = now;
-                    showToast(':box: Out of supplies — wounded officers are waiting at the station.');
+                    showToast(':box: Out of supplies.');
                 }
             }
             return;
@@ -2946,7 +2926,7 @@ function dealDamageToOfficer(o, amount, pierce){
     if (!o.alive) return;
     if (o.takeHit){ o.takeHit(amount); return; }               // a vehicle or one of its gunners
     if (!o.isAllOut && o.syndicateIndex >= 0){
-        const syHit = game.syndicates[o.syndicateIndex];
+        const syHit = game.syndicates[hostOf(o.syndicateIndex)];
         if (syHit){
             if (syHit.tactic === 'rest') syHit.autoWallTimer = AUTO_WALL_SECONDS;
             if (tacticIsPassive(syHit.tactic)) syHit.provokedTimer = PROVOKED_TIME;
@@ -2958,8 +2938,8 @@ function dealDamageToOfficer(o, amount, pierce){
     let resist;
     if (o.formationResist !== undefined) resist = o.formationResist;
     else {
-        const sy = game.syndicates[o.syndicateIndex];
-        resist = sy ? formationResistance(activeTacticOf(sy)) : 0;
+        const hostIdx = hostOf(o.syndicateIndex), sy = game.syndicates[hostIdx];
+        resist = sy ? Math.min(REINFORCE_MAX_RESIST, formationResistance(activeTacticOf(sy)) + reinforceBonus(hostIdx)) : 0;
     }
     if (pierce) resist *= 0.4;
     const finalDmg = amount * shieldMult * (1 - resist) * (o.syndicateIndex >= 0 ? cmdBoost(o.syndicateIndex, 'guard') : 1);
@@ -3046,7 +3026,7 @@ const TACTIC_SHOUTS = {
 };
 function commanderOf(idx){ return game.commanders.find(c => c.alive && c.syndicateIndex === idx) || null; }
 function cmdBoost(idx, key){
-    const c = (game.mergedMode ? commanderOf(game.mergedIntoIndex) : null) || commanderOf(idx);
+    const c = commanderOf(hostOf(idx)) || commanderOf(idx);
     return c ? COMMANDER_BOOST[key] : 1;
 }
 function commanderShout(idx, text){
@@ -3083,9 +3063,9 @@ class Commander {
         let cx = 0, cy = 0;
         for (const o of mine){ cx += o.x; cy += o.y; }
         cx /= mine.length; cy /= mine.length;
-        for (const o of mine){
-            if (o.hp < o.maxHp && Math.hypot(o.x - this.x, o.y - this.y) < COMMANDER_AURA)
-                o.hp = Math.min(o.maxHp, o.hp + COMMANDER_REGEN*dt);
+        for (const o of game.officers){
+            if (!o.alive || o.isAllOut || o.hp >= o.maxHp || hostOf(o.syndicateIndex) !== hostOf(this.syndicateIndex)) continue;
+            if (Math.hypot(o.x - this.x, o.y - this.y) < COMMANDER_AURA) o.hp = Math.min(o.maxHp, o.hp + COMMANDER_REGEN*dt);
         }
         const sy = game.syndicates[this.syndicateIndex];
         let fx = (sy && sy.facingX) || 1, fy = (sy && sy.facingY) || 0;
@@ -3178,7 +3158,7 @@ class AcidOfficer {
         let rearAnchor = null, rearProj = Infinity;
         for (const o of game.officers){
             if (!o.alive || o.isAllOut) continue;
-            if (!game.mergedMode && o.syndicateIndex !== this.syndicateIndex) continue;
+            if (hostOf(o.syndicateIndex) !== hostOf(this.syndicateIndex)) continue;
             const proj = (o.x - sy.commandX)*fx + (o.y - sy.commandY)*fy;
             if (proj < rearProj){ rearProj = proj; rearAnchor = o; }
         }
@@ -3902,8 +3882,8 @@ function deployAmbulance(){
     let anyHurt = false;
     for (let i = 0; i < OFFICER_SYNDICATES; i++) if (amb.missing(i) > 2){ anyHurt = true; break; }
     game.ambulance = amb;
-    if (anyHurt) showToast(':ambulance: Ambulance dispatched — it will treat the most injured syndicate.');
-    else showToast(':ambulance: Ambulance dispatched — nobody hurt yet, holding at station.');
+    if (anyHurt) showToast(':ambulance: Ambulance dispatched.');
+    else showToast(':ambulance: Ambulance dispatched.');
     renderOptionsPanel();
 }
 function updateAmbulance(dt){
@@ -3954,7 +3934,7 @@ class WaterCannonVehicle {
         this.waterAimAngle = 0;
         this.waterAimTarget = 0;
 
-        this.gunnerFireTimer = [1.0, 1.9];
+        this.gunnerFireTimer = [0.4, 0.7];
         this.gunnerAim = [null, null];
         this.gunnersOut = false;
         this.gunnerDeployT = 0;
@@ -4021,7 +4001,7 @@ class WaterCannonVehicle {
         spawnHitEffect(gp.x, gp.y);
         if (this.gunnerHp[i] <= 0){
             this.gunnerHp[i] = 0;
-            showToast(':van: A baton-round gunner is down! They return when the van is patched up at the station.');
+            showToast(':van: A baton-round gunner is down.');
         }
     }
     destroy(){
@@ -4031,7 +4011,7 @@ class WaterCannonVehicle {
         game.blockadeVersion++;
         this.alive = false; this.hp = 0; this.destroyedT = 10;
         for (let k = 0; k < 6; k++) spawnHitEffect(this.x + (Math.random() - 0.5) * TILE * 3, this.y + (Math.random() - 0.5) * TILE * 1.5);
-        showToast(':car: The ' + (this.kind === 'rubberbullet' ? 'shooter van' : 'acid cannon vehicle') + ' has been wrecked! A replacement arrives next wave.');
+        showToast(':car: The ' + (this.kind === 'rubberbullet' ? 'shooter van' : 'acid cannon vehicle') + ' wrecked.');
     }
     repairFull(){
         this.hp = this.maxHp;
@@ -4062,7 +4042,7 @@ class WaterCannonVehicle {
         this.setSpot(bay, true);
         const sy = game.syndicates[this.syndicateIndex];
         if (sy){ sy.commandX = bay.x; sy.commandY = bay.y; }
-        showToast(auto ? (':fuel: ' + this.shortName() + ' is empty — heading to the station to refill.')
+        showToast(auto ? (':fuel: ' + this.shortName() + ' is empty, refilling.')
                        : (':fuel: ' + this.shortName() + ' heading to the station to refill.'));
         return true;
     }
@@ -4108,7 +4088,7 @@ class WaterCannonVehicle {
             const now = performance.now();
             if (!game._noSupplyToastAt || now - game._noSupplyToastAt > 9000){
                 game._noSupplyToastAt = now;
-                showToast(':box: Not enough supplies to refill — the ' + this.shortName() + ' is waiting at the station.');
+                showToast(':box: Not enough supplies to refill.');
             }
         }
         if (this.maxAmmo - this.ammo <= 0.01) this.finishRefill();
@@ -4353,7 +4333,7 @@ class WaterCannonVehicle {
             this.gunnerDeployT = Math.max(0, this.gunnerDeployT - dt * 3);
             return;
         }
-        if (!wasOut) { this.gunnerFireTimer = [0.8, 1.5]; }
+        if (!wasOut) { this.gunnerFireTimer = [0.3, 0.55]; }
         this.gunnerDeployT = Math.min(1, this.gunnerDeployT + dt * 3);
         const positions = this._gp || this.gunnerPositions();
         for (let i = 0; i < 2; i++){
@@ -4904,13 +4884,8 @@ function orderByFrontStrength(list, sy, tactic){
 }
 function assignFormation(){ for (let idx = 0; idx < OFFICER_SYNDICATES; idx++) assignFormationForSyndicate(idx); }
 function assignFormationForSyndicate(idx){
-    let alive;
-    if (game.mergedMode){
-        if (idx !== game.mergedIntoIndex) return;
-        alive = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active');
-    } else {
-        alive = game.officers.filter(o => o.alive && !o.isAllOut && o.syndicateIndex === idx && o.state === 'active');
-    }
+    if (hostOf(idx) !== idx) return;      // merged into / reinforcing another syndicate: it takes that line's slots
+    let alive = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && hostOf(o.syndicateIndex) === idx);
     if (alive.length === 0) return;
     const sy = game.syndicates[idx];
     if (!sy) return;
@@ -5086,6 +5061,191 @@ function assignFormationForSyndicate(idx){
 
 // ============================ SYNDICATE ============================
 const SYNDICATE_MARCH_SPEED = 3.0;
+const REINFORCE_RESIST_BONUS = 0.06;   // extra damage reduction per partner
+const REINFORCE_MAX_RESIST = 0.85;
+function hostOf(idx) {
+    if (idx >= 0 && idx < OFFICER_SYNDICATES && game.mergedMode) return game.mergedIntoIndex;
+    const sy = game.syndicates[idx];
+    return (sy && sy.linkHost !== null && sy.linkHost !== undefined) ? sy.linkHost : idx;
+}
+function partnersOf(host) {
+    const list = [];
+    for (let i = 0; i < game.syndicates.length; i++) {
+        const sy = game.syndicates[i];
+        if (sy && i !== host && sy.linkHost === host) list.push(i);
+    }
+    return list;
+}
+function reinforceBonus(host) { return Math.min(REINFORCE_MAX_RESIST, partnersOf(host).length * REINFORCE_RESIST_BONUS); }
+function unitLabel(idx) {
+    return idx === VEHICLE_SYNDICATE ? ':van: Acid cannon' : idx === VEHICLE_SYNDICATE_2 ? ':car: Shooter van' : 'S' + (idx + 1);
+}
+function isLinked(idx) { const sy = game.syndicates[idx]; return !!sy && sy.linkHost !== null && sy.linkHost !== undefined; }
+function releaseLink(idx, silent) {
+    const sy = game.syndicates[idx];
+    if (!isLinked(idx)) return false;
+    const host = sy.linkHost;
+    sy.linkHost = null;
+    if (!silent) showToast(':merge: ' + unitLabel(idx) + ' released from S' + (host + 1) + '.');
+    assignFormation();
+    return true;
+}
+// Steps a partner out of its host's line when the player orders it somewhere itself.
+function leaveLineIfPartner(idx) { return isLinked(idx) ? releaseLink(idx, false) : false; }
+function linkReinforce(host, partner) {
+    const hs = game.syndicates[host], ps = game.syndicates[partner];
+    if (!hs || !ps || host === partner || host >= OFFICER_SYNDICATES) return false;
+    if (game.mergedMode) { showToast('Release All Units On Me first.'); return false; }
+    releaseLink(host, true);                                   // a host cannot also be someone's partner
+    for (const q of partnersOf(partner)) releaseLink(q, true); // and a partner cannot host others
+    ps.linkHost = host;
+    ps.path = null; ps.pathIdx = 0; ps.post = null;
+    if (isVehicleIdx(partner)) { ps.linkAnchorX = undefined; postVehicleBehind(partner, host); }
+    else syncLinkedState(partner);
+    commanderShout(host, 'Reinforcements — close up on me!');
+    showToast(':merge: ' + unitLabel(partner) + ' is reinforcing S' + (host + 1) + '.');
+    assignFormation();
+    return true;
+}
+function syncLinkedState(idx) {
+    const ps = game.syndicates[idx], hs = ps && game.syndicates[ps.linkHost];
+    if (!ps || !hs) return;
+    ps.commandX = hs.commandX; ps.commandY = hs.commandY;
+    ps.facingX = hs.facingX; ps.facingY = hs.facingY;
+    ps.goalX = hs.goalX; ps.goalY = hs.goalY;
+}
+// A vehicle that backs up a syndicate parks RIGHT BEHIND its rear rank, as far forward as it can go,
+// so its range reaches past the line.  Junction block: just behind the wall on the front arm.
+// Stacked: drives alongside, in the open lane.  Two vehicles: side by side.
+function vehicleLineSig(hostIdx) {
+    const hs = game.syndicates[hostIdx];
+    return hs ? (hs.post ? hs.post.key : activeTacticOf(hs)) + '|' + (hs.facingX || 0) + ',' + (hs.facingY || 0) : '';
+}
+function postVehicleBehind(vIdx, hostIdx) {
+    const v = vehicleAt(vIdx), hs = game.syndicates[hostIdx], vs = game.syndicates[vIdx];
+    if (!v || !v.alive || !hs || !vs) return;
+    let fx = hs.facingX || 1, fy = hs.facingY || 0;
+    if (Math.abs(fx) > Math.abs(fy)) { fx = Math.sign(fx) || 1; fy = 0; } else { fx = 0; fy = Math.sign(fy) || 1; }
+    const halfLen = TILE * WC_LENGTH_TILES / 2 + 3;
+    const host = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && hostOf(o.syndicateIndex) === hostIdx);
+    const mates = [VEHICLE_SYNDICATE, VEHICLE_SYNDICATE_2].filter(i => i !== vIdx && vehicleAt(i) && game.syndicates[i] && game.syndicates[i].linkHost === hostIdx);
+    const slot = mates.length ? (vIdx > mates[0] ? 1 : -1) : 0;
+    const tac = activeTacticOf(hs);
+    let bx, by;
+    if (hs.post && roadLayout) {
+        const j = hs.post.junction, d = JUNCTION_DIR_VEC[hs.post.dir];
+        fx = d.fx; fy = d.fy;
+        const px = fy, py = -fx;
+        let rear = Infinity;
+        for (const o of host) {
+            if (o._postFacing && o._postFacing.x === d.fx && o._postFacing.y === d.fy)
+                rear = Math.min(rear, (o.targetX - j.x) * d.fx + (o.targetY - j.y) * d.fy);
+        }
+        if (!isFinite(rear)) rear = roadLayout.half - TILE * 1.5;
+        const along = rear - halfLen - 5;
+        bx = j.x + d.fx * along + px * slot * TILE * 1.2;
+        by = j.y + d.fy * along + py * slot * TILE * 1.2;
+    } else {
+        const px = fy, py = -fx;
+        let rear = 0, mid = 0;
+        for (const o of host) {
+            const back = (hs.commandX - o.targetX) * fx + (hs.commandY - o.targetY) * fy;
+            rear = Math.max(rear, back); mid += back;
+        }
+        mid = host.length ? mid / host.length : TILE * 2;
+        if (tac === 'stackleft' || tac === 'stackright') {
+            const sign = tac === 'stackleft' ? 1 : -1;
+            const lane = -sign * TILE * 1.45;                         // the open lane, opposite the stack
+            const back = slot > 0 ? rear + halfLen + 5 : mid;       // 1st vehicle abreast, 2nd right behind the tail
+            bx = hs.commandX + px * lane - fx * back;
+            by = hs.commandY + py * lane - fy * back;
+        } else {
+            const back = rear + halfLen + 5;
+            bx = hs.commandX - fx * back + px * slot * TILE * 1.25;
+            by = hs.commandY - fy * back + py * slot * TILE * 1.25;
+        }
+    }
+    // keep it on the tarmac
+    let spot = null;
+    if (isValidPosition(bx, by) && isRoadAt(bx, by)) {
+        spot = { key: 'LV' + vIdx, dir: Math.abs(fx) > 0 ? 'h' : 'v', x: bx, y: by, edgeKey: findEdgeForSpot({ x: bx, y: by }), custom: true };
+    } else {
+        let bestD = Infinity;
+        for (const sp of BLOCKADE_SPOTS) { const d = Math.hypot(sp.x - bx, sp.y - by); if (d < bestD) { bestD = d; spot = sp; } }
+    }
+    vs.linkAnchorX = hs.commandX; vs.linkAnchorY = hs.commandY; vs.linkSig = vehicleLineSig(hostIdx);
+    if (!spot) return;
+    const cur = v.targetSpot;
+    if (!(cur && cur.custom && spot.custom && Math.hypot(cur.x - spot.x, cur.y - spot.y) < 5)) v.setSpot(spot);
+    v.faceAngle = Math.atan2(fy, fx);
+    vs.commandX = spot.x; vs.commandY = spot.y;
+}
+function updateLinks(dt) {
+    for (let i = 0; i < game.syndicates.length; i++) {
+        const ps = game.syndicates[i];
+        if (!isLinked(i)) continue;
+        const hostIdx = ps.linkHost, hs = game.syndicates[hostIdx];
+        const hostHasOfficers = game.officers.some(o => o.alive && !o.isAllOut && o.syndicateIndex === hostIdx && o.state === 'active');
+        if (!hs || !hostHasOfficers) { releaseLink(i, true); showToast(':merge: ' + unitLabel(i) + ' released.'); renderOptionsPanel(); continue; }
+        if (isVehicleIdx(i)) {
+            ps.linkTimer = (ps.linkTimer || 0) - dt;
+            if (!hs.path && ps.linkTimer <= 0) {
+                ps.linkTimer = 1.0;
+                if (ps.linkAnchorX === undefined || ps.linkSig !== vehicleLineSig(hostIdx) || Math.hypot(hs.commandX - ps.linkAnchorX, hs.commandY - ps.linkAnchorY) > TILE * 2.5) postVehicleBehind(i, hostIdx);
+            }
+        } else {
+            ps.path = null; ps.pathIdx = 0;
+            syncLinkedState(i);
+        }
+    }
+}
+
+// A syndicate sent to a road dot arrives across the road (blocking it) rather than side-on.  The d-pad can still turn it afterwards.
+function faceAcrossRoad(sy){
+    const axis = sy.arriveAxis;
+    sy.arriveAxis = null;
+    if (axis === 'h'){            // road runs east-west: face along it (keep the way we were heading)
+        sy.facingX = (sy.facingY === 0 && sy.facingX) ? Math.sign(sy.facingX) : (sy.commandX >= BASE_TILE_X * TILE ? 1 : -1);
+        sy.facingY = 0;
+    } else if (axis === 'v'){     // road runs north-south
+        sy.facingY = (sy.facingX === 0 && sy.facingY) ? Math.sign(sy.facingY) : (sy.commandY < BASE_TILE_Y * TILE ? -1 : 1);
+        sy.facingX = 0;
+    }
+    sy.arriveVec = null;
+}
+
+// "Reinforce": pull another syndicate or a vehicle into the selected syndicate's line.
+function renderReinforceSection(panel, idx){
+    const label = document.createElement('div');
+    label.className = 'section-label'; label.textContent = 'Reinforce';
+    panel.appendChild(label);
+    if (isLinked(idx)){
+        const rel = document.createElement('button');
+        rel.textContent = ':cross: Leave S' + (hostOf(idx) + 1);
+        rel.addEventListener('click', () => { releaseLink(idx, false); renderOptionsPanel(); updateSelectionUI(); });
+        panel.appendChild(rel);
+        return;
+    }
+    const candidates = [0, 1, 2, VEHICLE_SYNDICATE, VEHICLE_SYNDICATE_2];
+    for (const c of candidates){
+        if (c === idx || !game.syndicates[c]) continue;
+        if (c < OFFICER_SYNDICATES && c >= game.syndicatesDeployed) continue;
+        if (c < OFFICER_SYNDICATES && partnersOf(c).length) continue;      // already hosting others
+        if (isVehicleIdx(c) && !vehicleAt(c)) continue;
+        const b = document.createElement('button');
+        const joined = game.syndicates[c].linkHost === idx;
+        const elsewhere = isLinked(c) && !joined;
+        const count = c < OFFICER_SYNDICATES ? ' (' + game.officers.filter(o => o.alive && !o.isAllOut && o.syndicateIndex === c).length + ')' : '';
+        b.textContent = joined ? ':check: ' + unitLabel(c) + count + ' — release' : ':plus: ' + unitLabel(c) + count + (elsewhere ? ' (from S' + (hostOf(c) + 1) + ')' : '');
+        if (joined) b.classList.add('active-choice');
+        b.addEventListener('click', () => {
+            if (joined) releaseLink(c, false); else linkReinforce(idx, c);
+            renderOptionsPanel(); updateSelectionUI(); renderSyndicateTabs();
+        });
+        panel.appendChild(b);
+    }
+}
+
 function ensureSyndicateState(idx){
     if (!game.syndicates[idx]){
         const startX = (SYNDICATE_START_X[idx] !== undefined) ? SYNDICATE_START_X[idx] : (BASE_TILE_X + idx*8);
@@ -5096,7 +5256,7 @@ function ensureSyndicateState(idx){
             pulse:{ active:false, used:0, cooldown:0, timer:0, step:0, shown:-1, order:null, out:[], dashers:[], cycleStep:-1, inited:false },
             path:null, pathIdx:0, pathVersion:-1,
             goalX:startX*TILE, goalY:startY*TILE,
-            post:null,
+            post:null, arriveAxis:null, linkHost:null,
         };
     }
     const sy = game.syndicates[idx];
@@ -5105,6 +5265,8 @@ function ensureSyndicateState(idx){
     if (sy.disperseTimer === undefined) sy.disperseTimer = 0;
     if (sy.provokedTimer === undefined) sy.provokedTimer = 0;
     if (sy.post === undefined) sy.post = null;
+    if (sy.arriveAxis === undefined) sy.arriveAxis = null;
+    if (sy.linkHost === undefined) sy.linkHost = null;
     ensurePulse(sy);
     if (sy.path === undefined) sy.path = null;
     if (sy.pathIdx === undefined) sy.pathIdx = 0;
@@ -5118,10 +5280,11 @@ function ensureVehicleSyndicate(idx){
         tactic: 'vehicle',
         commandX: (BASE_TILE_X + (idx === VEHICLE_SYNDICATE_2 ? -14 : -10))*TILE + TILE/2,
         commandY: BASE_TILE_Y*TILE + TILE/2,
-        facingX:-1, facingY:0, disperseTimer:0,
+        facingX:-1, facingY:0, disperseTimer:0, linkHost:null,
     };
 }
 function applyTactic(kind){
+    leaveLineIfPartner(game.selectedSyndicate);
     const sy = ensureSyndicateState(game.selectedSyndicate);
     const p = ensurePulse(sy);
     sy.post = null;
@@ -5142,8 +5305,9 @@ function applyTactic(kind){
 function commandMove(dx, dy){
     if (isVehicleIdx(game.selectedSyndicate)){ commandMoveVehicle(dx, dy); return; }
     if (game.selectedSyndicate >= OFFICER_SYNDICATES) return;
+    leaveLineIfPartner(game.selectedSyndicate);
     const sy = ensureSyndicateState(game.selectedSyndicate);
-    sy.post = null;
+    sy.post = null; sy.arriveAxis = null;
     sy.path = null; sy.pathIdx = 0;
     const nx = sy.commandX + dx*TILE, ny = sy.commandY + dy*TILE;
     if (isValidOfficerPosition(nx, ny)){
@@ -5182,9 +5346,10 @@ function canMove(dx, dy){
 function setVehicleTarget(spot){
     const v = vehicleAt(game.selectedSyndicate);
     if (!v || !spot) return;
+    leaveLineIfPartner(game.selectedSyndicate);
     const wasRefilling = !!v.refill;
     v.setSpot(spot);
-    if (v.ammo <= 0.01 && !v.refill) showToast(':fuel: ' + v.shortName() + ' is EMPTY — use the Refill button when you want it back at the station.');
+    if (v.ammo <= 0.01 && !v.refill) showToast(':fuel: ' + v.shortName() + ' is EMPTY.');
     else if (wasRefilling && !v.refill) showToast(':fuel: Refill trip cancelled.');
     const sy = game.syndicates[game.selectedSyndicate];
     const at = v.targetSpot || spot;
@@ -5210,11 +5375,14 @@ function pathSyndicateTo(sy, worldX, worldY){
     sy.pathIdx = 0;
     sy.pathVersion = game.blockadeVersion;
 }
-function commandSyndicateTo(worldX, worldY){
+function commandSyndicateTo(worldX, worldY, spot){
     if (isVehicleIdx(game.selectedSyndicate)) return;
     if (game.selectedSyndicate >= OFFICER_SYNDICATES) return;
+    leaveLineIfPartner(game.selectedSyndicate);
     const sy = ensureSyndicateState(game.selectedSyndicate);
     sy.post = null;
+    sy.arriveAxis = spot ? spot.dir : null;
+    sy.arriveVec = null;
     pathSyndicateTo(sy, worldX, worldY);
     updateSelectionUI();
 }
@@ -5222,14 +5390,17 @@ function commandSyndicateToPost(post){
     if (isVehicleIdx(game.selectedSyndicate)) return;
     if (game.selectedSyndicate >= OFFICER_SYNDICATES) return;
     if (!post) return;
+    leaveLineIfPartner(game.selectedSyndicate);
     const sy = ensureSyndicateState(game.selectedSyndicate);
     sy.post = post;
+    sy.arriveAxis = null;
+    if (sy.tactic === 'pulse') stopPulse(sy);
+    sy.tactic = 'wall'; sy.autoWallTimer = 0;   // a junction block always forms a wall
     pathSyndicateTo(sy, post.junction.x, post.junction.y);
     assignFormation();
     updateSelectionUI();
     const dirNames = { N:'north', S:'south', E:'east', W:'west' };
-    const covered = post.cover.map(d => dirNames[d]).join(', ');
-    showToast(':target: Syndicate moving to ' + dirNames[post.dir] + ' post — covering ' + covered + '.');
+    showToast(':target: Moving to ' + dirNames[post.dir] + ' post.');
 }
 // A line that is standing still turns by itself to face the nearest threat.
 function updateAutoFacing(dt){
@@ -5238,9 +5409,9 @@ function updateAutoFacing(dt){
     game._faceT = 0.3;
     for (let i = 0; i < OFFICER_SYNDICATES; i++){
         const sy = game.syndicates[i];
-        if (!sy || sy.post) continue;
+        if (!sy || sy.post || hostOf(i) !== i) continue;           // junction blocks keep the arm they hold; linked lines follow their host
         if (sy.path && sy.path.length) continue;
-        const mine = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && o.syndicateIndex === i);
+        const mine = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && hostOf(o.syndicateIndex) === i);
         if (!mine.length) continue;
         let cx = 0, cy = 0;
         for (const o of mine){ cx += o.x; cy += o.y; }
@@ -5300,6 +5471,7 @@ function updateSyndicateMovement(dt){
         if (sy.pathIdx >= sy.path.length){
             sy.path = null;
             if (sy.post){ sy.commandX = sy.post.junction.x; sy.commandY = sy.post.junction.y; }
+            else if (sy.arriveAxis) faceAcrossRoad(sy);
         }
     }
 }
@@ -5365,7 +5537,12 @@ function abilityIdxs(){
         for (let i = 0; i < OFFICER_SYNDICATES; i++) if (game.syndicates[i]) list.push(i);
         if (list.length) return list;
     }
-    return [game.selectedSyndicate];
+    const sel = game.selectedSyndicate;
+    if (sel < OFFICER_SYNDICATES){
+        const group = [sel, ...partnersOf(sel).filter(i => i < OFFICER_SYNDICATES)];
+        if (group.length > 1) return group;
+    }
+    return [sel];
 }
 function fireNextReady(fn){
     const list = abilityIdxs();
@@ -5544,18 +5721,22 @@ function renderSyndicateTabs(){
             const v = vehicleAt(idx);
             b.disabled = false;
             b.classList.toggle('active', game.selectedSyndicate === idx);
-            b.textContent = (idx === VEHICLE_SYNDICATE ? ':van:' : ':car:') + (v ? (v.ammo <= 0.01 ? ':fuel:!' : (v.ammoPct() < 0.25 ? ':fuel:' : '')) : '');
+            b.textContent = (idx === VEHICLE_SYNDICATE ? ':van:' : ':car:') + (isLinked(idx) ? ':merge:' : '') + (v ? (v.ammo <= 0.01 ? ':fuel:!' : (v.ammoPct() < 0.25 ? ':fuel:' : '')) : '');
             return;
         }
         const exists = idx < game.syndicatesDeployed;
-        let count = 0;
+        let count = 0, mark = '';
         if (exists){
             if (game.mergedMode) count = (idx === game.mergedIntoIndex)
                 ? game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active').length : 0;
-            else count = game.officers.filter(o => o.alive && !o.isAllOut && o.syndicateIndex === idx && o.state === 'active').length;
+            else if (isLinked(idx)){
+                count = game.officers.filter(o => o.alive && !o.isAllOut && o.syndicateIndex === idx && o.state === 'active').length;
+                mark = ':merge:';
+            }
+            else count = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && hostOf(o.syndicateIndex) === idx).length;
         }
         b.disabled = !exists;
-        b.textContent = 'S' + (idx+1) + (exists ? ' (' + count + ')' : '');
+        b.textContent = 'S' + (idx+1) + (exists ? ' (' + count + ')' + mark : '');
         b.classList.toggle('active', idx === game.selectedSyndicate && exists);
     });
 }
@@ -5569,9 +5750,9 @@ function updateSelectionUI(){
     if (idx === STATION_INDEX){
         const ambOut = game.ambulance && game.ambulance.alive;
         const acd = game.ambulanceCooldown || 0;
-        if (ambOut) el.textContent = ':station: Station — ambulance out on call';
-        else if (acd > 0) el.textContent = ':station: Station — ambulance restocking (' + Math.ceil(acd) + 's)';
-        else el.textContent = ':station: Station — heal the wounded, reinforce, fortify, or send the ambulance';
+        if (ambOut) el.textContent = ':station: Station · ambulance out';
+        else if (acd > 0) el.textContent = ':station: Station · ambulance (' + Math.ceil(acd) + 's)';
+        else el.textContent = ':station: Station';
         return;
     }
     if (isVehicleIdx(idx)){
@@ -5596,14 +5777,14 @@ function updateSelectionUI(){
         count = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active').length;
         prefix = 'MERGED FORCE';
     } else {
-        count = game.officers.filter(o => o.alive && !o.isAllOut && o.syndicateIndex === idx && o.state === 'active').length;
+        count = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && (isLinked(idx) ? o.syndicateIndex === idx : hostOf(o.syndicateIndex) === idx)).length;
         prefix = 'Syndicate ' + (idx + 1);
     }
     if (count === 0){ el.textContent = ''; return; }
     const dirNames = { N:'north', S:'south', E:'east', W:'west' };
     const tacticLabel = sy.post ? (':target: ' + dirNames[sy.post.dir] + ' post (' + sy.post.cover.map(d => dirNames[d]).join('+') + ')')
         : ((FORMATION_DEFS.find(t => t.key === sy.tactic) || {}).label || sy.tactic);
-    const resist = Math.round(formationResistance(activeTacticOf(sy)) * 100);
+    const resist = Math.round(Math.min(REINFORCE_MAX_RESIST, formationResistance(activeTacticOf(sy)) + reinforceBonus(idx)) * 100);
     const bits = [prefix + ' — ' + count + ' officers — ' + tacticLabel + ' · :shield: ' + resist + '%'];
     if (!sy.post && tacticIsPassive(sy.tactic) && sy.provokedTimer <= 0) bits.push(':dove: holding fire');
     if (sy.provokedTimer > 0 && tacticIsPassive(sy.tactic)) bits.push(':baton: provoked ' + Math.ceil(sy.provokedTimer) + 's');
@@ -5676,14 +5857,14 @@ function renderOptionsPanel(){
         lbl.className = 'section-label'; lbl.textContent = 'Station Support';
         panel.appendChild(lbl);
 
-        // --- Reinforce: replaces fallen officers, but never lets any syndicate grow past 15 ---
+        // --- Recruit: replaces fallen officers, but never lets any syndicate grow past 15 ---
         const counts = [];
         for (let i = 0; i < OFFICER_SYNDICATES; i++) counts.push(game.officers.filter(o => o.alive && !o.isAllOut && o.syndicateIndex === i).length);
         let weakest = 0;
         for (let i = 1; i < OFFICER_SYNDICATES; i++) if (counts[i] < counts[weakest]) weakest = i;
         const allFull = counts[weakest] >= OFFICERS_PER_SYNDICATE;
         const trainBtn = document.createElement('button');
-        trainBtn.textContent = allFull ? ':cop: Reinforce (all squads full)' : ':cop: Reinforce Syndicate ' + (weakest + 1) + ' (' + REINFORCE_COST + ':box:)';
+        trainBtn.textContent = allFull ? ':cop: Recruit (all squads full)' : ':cop: Recruit for Syndicate ' + (weakest + 1) + ' (' + REINFORCE_COST + ':box:)';
         trainBtn.disabled = allFull || game.supplies < REINFORCE_COST;
         trainBtn.addEventListener('click', () => {
             if (allFull || game.supplies < REINFORCE_COST) return;
@@ -5696,7 +5877,7 @@ function renderOptionsPanel(){
                 if (isValidPosition(tx, ty)){ sx = tx; sy = ty; break; }
             }
             game.officers.push(new Officer(sx, sy, weakest));
-            showToast(':cop: Reinforcement joins Syndicate ' + (weakest + 1) + '.');
+            showToast(':cop: Recruit joins Syndicate ' + (weakest + 1) + '.');
             renderOptionsPanel(); updateStats();
         });
         panel.appendChild(trainBtn);
@@ -5736,11 +5917,6 @@ function renderOptionsPanel(){
         ambBtn.addEventListener('click', deployAmbulance);
         panel.appendChild(ambBtn);
 
-        const info = document.createElement('div');
-        info.className = 'info-line';
-        info.textContent = 'Wounded officers walk back here on their own and heal at the station. Healing costs supplies (about 1:box: per 10 HP), so keep collecting crates. Reinforce replaces fallen officers (max 15 per syndicate). Vehicles refill at the two bays beside the station.'
-            + (healing.length ? '  :bandage: ' + healing.length + ' officer' + (healing.length === 1 ? '' : 's') + ' on the way / healing now.' : '');
-        panel.appendChild(info);
         return;
     }
 
@@ -5754,13 +5930,14 @@ function renderOptionsPanel(){
         const bMobile = document.createElement('button');
         bMobile.textContent = ':van: Roam';
         if (v && !v.parked && !v.targetSpot) bMobile.classList.add('active-choice');
-        bMobile.addEventListener('click', () => { if (v) v.clearTarget(); showToast('Vehicle released — free to roam.'); renderOptionsPanel(); updateSelectionUI(); });
+        bMobile.addEventListener('click', () => { leaveLineIfPartner(game.selectedSyndicate); if (v) v.clearTarget(); showToast(':van: Roaming.'); renderOptionsPanel(); updateSelectionUI(); });
         panel.appendChild(bMobile);
         const bBlock = document.createElement('button');
         bBlock.textContent = isWC ? ':pin: Hold Position' : ':pin: Hold & Deploy Gunners';
         if (v && (v.parked || v.targetSpot)) bBlock.classList.add('active-choice');
         bBlock.addEventListener('click', () => {
             if (!v) return;
+            leaveLineIfPartner(game.selectedSyndicate);
             if (!v.targetSpot){
                 let best = null, bestD = Infinity;
                 for (const s of BLOCKADE_SPOTS){
@@ -5798,12 +5975,6 @@ function renderOptionsPanel(){
             panel.appendChild(barWrap);
             updateVehicleHud();
         }
-        const info = document.createElement('div');
-        info.className = 'info-line';
-        info.textContent = isWC
-            ? 'The acid cannon blasts a wide cone of acid at any zombie in range; the acid keeps burning for a few seconds. The tank is limited: when it runs dry the van drives back to the station and parks for a 3-second refill that costs supplies. Tap the map or d-pad to move it.'
-            : 'The mobile shooter drives to a road point, parks, and deploys two gunners who fire baton rounds at nearby zombies. It carries a big but limited magazine: when it is empty it drives back to the station for a 3-second refill that costs supplies. Tap the map or d-pad to move it.';
-        panel.appendChild(info);
         return;
     }
 
@@ -5824,23 +5995,12 @@ function renderOptionsPanel(){
         b.addEventListener('click', () => applyTactic(t.key));
         panel.appendChild(b);
     });
+    renderReinforceSection(panel, game.selectedSyndicate);
     if (sy.post){
-        const w = document.createElement('div');
-        w.className = 'info-line'; w.style.color = '#8ec8f0';
-        const dirNames = { N:'north', S:'south', E:'east', W:'west' };
-        const covered = sy.post.cover.map(d => dirNames[d]).join(' + ');
-        w.textContent = ':target: JUNCTION POST (' + dirNames[sy.post.dir] + ') — covering ' + covered + '. Picking a formation clears the post.';
-        panel.appendChild(w);
         const clearBtn = document.createElement('button');
-        clearBtn.textContent = ':cross: Clear post';
+        clearBtn.textContent = ':cross: Clear post (fall back to formation)';
         clearBtn.addEventListener('click', () => { sy.post = null; assignFormation(); renderOptionsPanel(); updateSelectionUI(); });
         panel.appendChild(clearBtn);
-    }
-    if (tacticIsPassive(sy.tactic) && sy.provokedTimer <= 0){
-        const w = document.createElement('div');
-        w.className = 'info-line'; w.style.color = '#8ec8f0';
-        w.textContent = ':dove: Holding fire — this posture will not engage unless attacked.';
-        panel.appendChild(w);
     }
     if (sy.tactic === 'rest' && sy.autoWallTimer > 0){
         const w = document.createElement('div');
@@ -5860,11 +6020,6 @@ function renderOptionsPanel(){
         d.textContent = ':warning: ALL UNITS MERGED';
         panel.appendChild(d);
     }
-    const tip = document.createElement('div');
-    tip.className = 'info-line';
-    tip.style.cssText = 'color:#7fc47f;padding-top:6px;border-top:1px solid #232c3a;margin-top:4px';
-    tip.textContent = ':bulb: Tap a road dot to move the syndicate. Tap a junction post dot to give them a facing.';
-    panel.appendChild(tip);
 }
 const DPAD_PADS = [
         { id: 'btn-up',    dx: 0,  dy: -1, a0: -28, a1: 28,  diag: false },
@@ -6364,8 +6519,8 @@ function handleTap(clientX, clientY){
         if (d < bestSpotD){ bestSpotD = d; bestSpot = s; }
     }
     if (postHit && postHitD < bestSpotD){ commandSyndicateToPost(postHit); return; }
-    if (bestSpot && bestSpotD < TILE*5){ commandSyndicateTo(bestSpot.x, bestSpot.y); return; }
-    commandSyndicateTo(wx, wy);
+    if (bestSpot && bestSpotD < TILE*4.5){ commandSyndicateTo(bestSpot.x, bestSpot.y, bestSpot); return; }
+    showToast(':pin: Tap a road dot.');
 }
 function jumpCameraFromMinimap(x, y){
     const rect = document.getElementById('minimap').getBoundingClientRect();
@@ -6406,26 +6561,26 @@ function updateCamera(dt){
     for (const o of game.officers){
         if (!o.alive || o.isAllOut) continue;
         if (idx === STATION_INDEX) continue;
-        if (!game.mergedMode && o.syndicateIndex !== idx) continue;
+        if (hostOf(o.syndicateIndex) !== hostOf(idx)) continue;
         const w = (o.state === 'active') ? 1 : 0.3;
         cx += o.x * w; cy += o.y * w; n += w;
     }
     for (const a of game.grabbers){
         if (!a.alive) continue;
         if (idx === STATION_INDEX) continue;
-        if (!game.mergedMode && a.syndicateIndex !== idx) continue;
+        if (hostOf(a.syndicateIndex) !== hostOf(idx)) continue;
         cx += a.x; cy += a.y; n += 1;
     }
     for (const h of game.handlers){
         if (!h.alive) continue;
         if (idx === STATION_INDEX) continue;
-        if (!game.mergedMode && h.syndicateIndex !== idx) continue;
+        if (hostOf(h.syndicateIndex) !== hostOf(idx)) continue;
         cx += h.x; cy += h.y; n += 1;
     }
     for (const t of game.acidTeams){
         if (!t.alive) continue;
         if (idx === STATION_INDEX) continue;
-        if (!game.mergedMode && t.syndicateIndex !== idx) continue;
+        if (hostOf(t.syndicateIndex) !== hostOf(idx)) continue;
         cx += t.x; cy += t.y; n += 1;
     }
     if (n <= 0){
@@ -7006,7 +7161,6 @@ function setupMenus(){
             if (!game.loopStarted){ game.loopStarted = true; requestAnimationFrame(loop); }
         } else game.playRequested = true;
     });
-    document.getElementById('m-howto').addEventListener('click', () => showMenuScreen('menu-howto'));
     const mapBtn = () => { const b = document.getElementById('m-map'); if (b) b.textContent = ':map: MAP: ' + (CordonMaps.has(settings.mapPick) ? CordonMaps.get(settings.mapPick).name.toUpperCase() : 'AUTO'); };
     document.getElementById('m-map').addEventListener('click', () => {
         const ids = ['auto'].concat(CordonMaps.list().map(m => m.id));
@@ -7015,7 +7169,6 @@ function setupMenus(){
     });
     mapBtn();
     setupTestTools();
-    document.getElementById('m-back').addEventListener('click', () => showMenuScreen('menu-main'));
     document.getElementById('m-back-main').addEventListener('click', () => { window.location.href = 'index.html'; });
 }
 
@@ -7054,6 +7207,7 @@ function loop(t){
             else if (game.baseHp < BASE_MAX_HP) game.baseHp = Math.min(BASE_MAX_HP, game.baseHp + BASE_REGEN_RATE*dt);
             for (let pi = 0; pi < OFFICER_SYNDICATES; pi++) updatePulse(game.syndicates[pi], pi, dt);
             updateSyndicateMovement(dt);
+            updateLinks(dt);
             updateAutoFacing(dt);
             game._abBtnT = (game._abBtnT || 0) - dt;
             if (game._abBtnT <= 0){ game._abBtnT = 0.4; updateAbilityButtons(); }

@@ -135,6 +135,21 @@
             font-size: 8.5px; color: #ffcc33; font-weight: 700; min-width: 30px; text-align: right;
             font-variant-numeric: tabular-nums; flex: 0 0 auto;
         }
+        #heal-panel {
+            background: rgba(13, 16, 23, 0.86); border: 1px solid #2e3a4f; border-radius: 7px; padding: 5px 7px;
+            display: none; flex-direction: column; gap: 3px; width: 152px; box-sizing: border-box; flex: 0 0 auto;
+            backdrop-filter: blur(5px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        }
+        #heal-panel.show { display: flex; }
+        #heal-rows, #fire-rows { display: none; flex-direction: column; gap: 3px; }
+        #heal-rows.show, #fire-rows.show { display: flex; }
+        .stat-fill.fire { background: linear-gradient(180deg, #ffd35a, #e8571a); }
+        #heal-counts { display: flex; justify-content: space-between; font-size: 8.5px; color: #cfe6ff; font-weight: 700; min-height: 12px; }
+        .stat-fill.heal { background: linear-gradient(180deg, #7ff0a0, #2fae5c); }
+        .stat-fill.heal.low { background: linear-gradient(180deg, #e8b24e, #b06a20); }
+        .stat-fill.heal.crit { background: linear-gradient(180deg, #e86858, #a02020); }
+        .stat-fill.amb { background: linear-gradient(180deg, #8cc8ff, #2a7fc9); }
+        .stat-fill.amb.wait { background: linear-gradient(180deg, #8a93a6, #565f72); }
         #selection-info, #selection-info:empty { display: none !important; }
         #selection-info {
             color: #e8edf5; background: rgba(13, 16, 23, 0.82); border: 1px solid #2e3a4f;
@@ -570,8 +585,6 @@
         #ch-kicker { font-size: 10px; letter-spacing: 2px; color: #f4c542; text-transform: uppercase; }
         #ch-title { font-size: 22px; margin: 2px 0 0; color: #fff; text-shadow: 0 2px 0 #222034; }
         #ch-cause { font-size: 12px; color: #9ad4ff; margin: 2px 0 6px; font-weight: 700; }
-        #ch-text { font-size: 12px; line-height: 1.4; color: #e6e2fb; margin: 4px 0; }
-        #ch-verdict { font-size: 11px; color: #f4c542; margin: 6px 0; line-height: 1.35; }
         #ch-go { margin-top: 6px; }
         #ch-stats { font-size: 10.5px; color: #b9b4e0; margin: 4px 0; line-height: 1.5; }
     </style>
@@ -655,6 +668,33 @@
                 <span class="stat-num" id="opinion-num">50</span>
             </div>
         </div>
+        <div id="heal-panel">
+            <div id="heal-rows">
+                <div class="stat-line">
+                    <span class="stat-icon">:hospital:</span>
+                    <div class="stat-track"><div class="stat-fill heal" id="heal-fill"></div></div>
+                    <span class="stat-num" id="heal-num">0</span>
+                </div>
+                <div id="heal-counts"></div>
+                <div class="stat-line">
+                    <span class="stat-icon">:ambulance:</span>
+                    <div class="stat-track"><div class="stat-fill amb" id="amb-fill"></div></div>
+                    <span class="stat-num" id="amb-num">Ready</span>
+                </div>
+            </div>
+            <div id="fire-rows">
+                <div class="stat-line">
+                    <span class="stat-icon">:fire:</span>
+                    <div class="stat-track"><div class="stat-fill fire" id="fire-fill"></div></div>
+                    <span class="stat-num" id="fire-num">0</span>
+                </div>
+                <div class="stat-line">
+                    <span class="stat-icon">:firetruck:</span>
+                    <div class="stat-track"><div class="stat-fill amb" id="fe-fill"></div></div>
+                    <span class="stat-num" id="fe-num">Ready</span>
+                </div>
+            </div>
+        </div>
         <div id="selection-info"></div>
     </div>
 
@@ -686,6 +726,7 @@
             <button class="test-btn" id="t-next">:wave: Start next</button>
             <button class="test-btn" id="t-coins">:coin: +1000</button>
             <button class="test-btn" id="t-heal">:plus: Heal all</button>
+            <button class="test-btn" id="t-fire">:fire: Set a building alight</button>
             <button class="test-btn" id="t-raiders">:crowd: +10 rioters</button>
             <button class="test-btn" id="t-hidden">:eye: +3 hidden rioters</button>
             <button class="test-btn" id="t-allout">:siren: Next night = all-out riot</button>
@@ -721,8 +762,6 @@
             <h2 id="ch-title"></h2>
             <div id="ch-cause"></div>
             <div id="ch-stats"></div>
-            <p id="ch-text"></p>
-            <div id="ch-verdict"></div>
             <button class="xp-btn play" id="ch-go">:play: BEGIN</button>
         </div>
     </div>
@@ -739,7 +778,6 @@
             <div class="menu-logo">
                 <img class="menu-badge" src="assets/ui/ui_badge_blue.png" alt="">
                 <h1>CORDON</h1>
-                <div class="menu-tag">RIOT CONTROL COMMAND</div>
                 <div class="menu-stars"><img src="assets/ui/ui_star.png" alt=""><img src="assets/ui/ui_star.png" alt=""><img src="assets/ui/ui_star.png" alt=""><img src="assets/ui/ui_star_off.png" alt=""><img src="assets/ui/ui_star_off.png" alt=""></div>
             </div>
             <div class="menu-buttons">
@@ -1273,7 +1311,7 @@
             if (!isLinked(i)) continue;
             const hostIdx = ps.linkHost, hs = game.syndicates[hostIdx];
             const hostHasOfficers = game.officers.some(o => o.alive && !o.isAllOut && o.syndicateIndex === hostIdx && o.state === 'active');
-            if (!hs || !hostHasOfficers) { releaseLink(i, true); showToast(':merge: ' + unitLabel(i) + ' released — S' + (hostIdx + 1) + ' has no officers left.'); renderOptionsPanel(); continue; }
+            if (!hs || !hostHasOfficers) { releaseLink(i, true); showToast(':merge: ' + unitLabel(i) + ' released.'); renderOptionsPanel(); continue; }
             if (isVehicleIdx(i)) {
                 ps.linkTimer = (ps.linkTimer || 0) - dt;
                 if (!hs.path && ps.linkTimer <= 0) {
@@ -1396,6 +1434,7 @@
         add('repair1',   'station', ':worker:', 'Repair Team 1', 'Escorted crew that fixes damaged buildings.', 120);
         add('repair2',   'station', ':worker:', 'Repair Team 2', 'A second repair crew.', 220, ['repair1']);
         add('ambulance', 'station', ':ambulance:', 'Ambulance', 'Collects and treats injured officers.', 180);
+        add('fireengine', 'station', ':firetruck:', 'Fire Engine', '', 160);
         add('heli',      'station', ':eye:', 'Helicopter', 'Flies over the crowd and marks hidden rioters for arrest.', 300);
         // command
         add('allout',   'command', ':siren:', 'All Out', 'A shield box of extra officers around the station.', 150);
@@ -1517,7 +1556,7 @@
         game.riot = null; game.squads = new Map();                 // a night in progress is dropped: the new streets get a fresh one
         if (game.waveState === 'active') { game.waveState = 'intermission'; game.waveTimer = 2.5; }
         game.repairOfficers = []; game.repairEscorts = [];
-        game.ambulance = null; game.ambulanceCooldown = 0;
+        game.ambulance = null; game.ambulanceCooldown = 0; game.fireEngine = null; game.fireCooldown = 0;
         game.heli = null; game.heliCooldown = 0;
         generateMap(); buildTerrainCanvas(); buildMinimapTerrainCanvas();
         const near = (rad) => {
@@ -1753,7 +1792,7 @@
         for (const o of game.officers) if (o.alive && !o.isAllOut) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.5);
         game.morale = Math.min(MORALE_MAX, game.morale + 25);
         sfx('coin');
-        showToast(':coin: Overtime paid (-' + cost + '). +' + OT_BLOCK + ' officers ready for each syndicate. Add them from the side drawer.');
+        showToast(':coin: Overtime paid (-' + cost + '). +' + OT_BLOCK + ' officers ready for each syndicate.');
         const dr = document.getElementById('decision-drawer'); if (dr) dr.classList.add('open');
         renderOptionsPanel(); updateDecisionBar();
     }
@@ -1787,7 +1826,7 @@
         incite(cx, cy, TILE * 60, 8 * postureFx().press);          // a bigger police presence puts crowds on edge
         assignFormation();
         if (window.CordonAudio && settings.sound) CordonAudio.siren(3);
-        showToast(':siren: Backup arrived: ' + total + ' officers (-' + cost + '). Crowds are uneasy and opinion dips.');
+        showToast(':siren: Backup arrived: ' + total + ' officers (-' + cost + ').');
         renderOptionsPanel();
     }
     function updateDecisionBar() {
@@ -1943,11 +1982,6 @@
         $('ch-title').textContent = ch.title;
         $('ch-cause').textContent = ch.cause;
         $('ch-stats').textContent = ch.district + '  ·  Night ' + n + ' of ' + chapterLen() + '  ·  Public opinion ' + Math.round(game.opinion) + ' (' + op.name + ')';
-        let txt = ch.intro || '';
-        if (game.opinion >= 65 && ch.introTrusted) txt += ' ' + ch.introTrusted;
-        else if (game.opinion <= 35 && ch.introHostile) txt += ' ' + ch.introHostile;
-        $('ch-text').textContent = txt;
-        $('ch-verdict').textContent = level > 1 ? op.headline : '';
         game.chapterCardOpen = true; game.paused = true;
         $('chapter-overlay').classList.add('show');
         sfx('ui');
@@ -2021,7 +2055,7 @@
         terrainCanvas: null, minimapTerrainCanvas: null,
         camera: { x: 0, y: 0 },
         cameraUserLock: 0, camGlide: 1.4,
-        ambulance: null, ambulanceCooldown: 0,
+        ambulance: null, ambulanceCooldown: 0, autoAmbulance: true, fireEngine: null, fireCooldown: 0, autoFireEngine: true,
         heli: null, heliCooldown: 0,
         mouse: { down: false, startX: 0, startY: 0, curX: 0, curY: 0, moved: false },
         lastTime: 0,
@@ -2633,7 +2667,7 @@
     // New town-centre buildings (their pictures are in assets/map/buildings/town_atlas.png; 'file' says which picture)
     Object.assign(ATLAS_TABLE, {"townhall":{"kind":"b","zone":"biz","wT":12,"hT":8,"src":"tm_townhall","noflip":true,"x":0,"y":0,"w":192,"h":128,"file":"town_atlas","landmark":true},"library":{"kind":"b","zone":"biz","wT":10,"hT":7,"src":"tm_library","noflip":true,"x":194,"y":0,"w":160,"h":112,"file":"town_atlas","landmark":true},"tm_shop3a":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":356,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3b":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":406,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3c":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":456,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3d":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"tm_shop3","noflip":false,"x":506,"y":0,"w":48,"h":96,"file":"town_atlas"},"tm_shop4a":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"tm_shop4","noflip":false,"x":556,"y":0,"w":64,"h":80,"file":"town_atlas"},"tm_shop4b":{"kind":"b","zone":"biz","wT":4,"hT":6,"src":"tm_shop4","noflip":false,"x":622,"y":0,"w":64,"h":96,"file":"town_atlas"},"tm_shop5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"tm_shop5","noflip":false,"x":688,"y":0,"w":80,"h":80,"file":"town_atlas"},"tm_pub":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"tm_pub","noflip":false,"x":770,"y":0,"w":64,"h":80,"file":"town_atlas"},"tm_bank":{"kind":"b","zone":"biz","wT":5,"hT":6,"src":"tm_bank","noflip":false,"x":836,"y":0,"w":80,"h":96,"file":"town_atlas"},"tm_office":{"kind":"b","zone":"biz","wT":5,"hT":7,"src":"tm_office","noflip":false,"x":918,"y":0,"w":80,"h":112,"file":"town_atlas"},"tm_dept":{"kind":"b","zone":"biz","wT":8,"hT":6,"src":"tm_dept","noflip":false,"x":0,"y":130,"w":128,"h":96,"file":"town_atlas"},"tm_cafe3":{"kind":"b","zone":"biz","wT":3,"hT":4,"src":"tm_cafe","noflip":false,"x":130,"y":130,"w":48,"h":64,"file":"town_atlas"},"tm_terr4a":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"tm_terr","noflip":false,"x":180,"y":130,"w":64,"h":80,"file":"town_atlas"},"tm_terr4b":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"tm_terr","noflip":false,"x":246,"y":130,"w":64,"h":80,"file":"town_atlas"},"tm_terr6":{"kind":"b","zone":"res","wT":6,"hT":5,"src":"tm_terr","noflip":false,"x":312,"y":130,"w":96,"h":80,"file":"town_atlas"},"tm_terr3":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"tm_terr","noflip":false,"x":410,"y":130,"w":48,"h":80,"file":"town_atlas"}});
     Object.assign(ATLAS_TABLE, {"v2_ice_cream":{"kind":"b","zone":"biz","wT":7,"hT":13,"src":"v2_ice","noflip":true,"x":0,"y":0,"w":112,"h":208,"file":"city_v2","boost":3,"max":2},"v2_bakery":{"kind":"b","zone":"biz","wT":7,"hT":14,"src":"v2_bakery","noflip":true,"x":114,"y":0,"w":112,"h":224,"file":"city_v2","boost":3,"max":2},"v2_market":{"kind":"b","zone":"biz","wT":7,"hT":7,"src":"v2_market","noflip":true,"x":228,"y":0,"w":112,"h":112,"file":"city_v2","boost":3,"max":3},"v2_flats_a":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":342,"y":0,"w":96,"h":154,"file":"city_v2","boost":3},"v2_yellow_a":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":440,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_brown_a":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":570,"y":0,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_yellow_b":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":684,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_yellow_c":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":814,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_yellow_d":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":0,"y":226,"w":128,"h":154,"file":"city_v2","boost":3},"v2_brown_b":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":130,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_brown_c":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":244,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_brown_d":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":358,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_flats_b":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":472,"y":226,"w":96,"h":154,"file":"city_v2","boost":3},"v2_flats_c":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":570,"y":226,"w":96,"h":154,"file":"city_v2","boost":3},"v2_n_flats_a_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":668,"y":226,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_a_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":718,"y":226,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_a_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":768,"y":226,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_a_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":834,"y":226,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_brown_a_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":900,"y":226,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_a_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":0,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_yellow_b_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":66,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_b_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":132,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_c_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":198,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_c_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":264,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_d_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":330,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_d_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":396,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_brown_b_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":462,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_b_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":528,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_c_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":594,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_c_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":660,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_d_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":726,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_d_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":792,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_flats_b_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":858,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_b_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":908,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_c_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":958,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_c_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":0,"y":538,"w":48,"h":154,"file":"city_v2","boost":3},"v2_h_brick_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_0","noflip":true,"x":50,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_0","noflip":true,"x":116,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":9,"src":"v2h_brick_0","noflip":true,"x":182,"y":538,"w":48,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":9,"src":"v2h_brick_0","noflip":true,"x":232,"y":538,"w":48,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_1","noflip":true,"x":282,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_1","noflip":true,"x":348,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_2_64_brown":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_2","noflip":true,"x":414,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_2_64_slate":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_2","noflip":true,"x":480,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats_0","noflip":true,"x":546,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats_0","noflip":true,"x":612,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats_0","noflip":true,"x":678,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats_0","noflip":true,"x":728,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_0","noflip":true,"x":778,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_0","noflip":true,"x":844,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel_0","noflip":true,"x":910,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel_0","noflip":true,"x":960,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_1","noflip":true,"x":0,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_1","noflip":true,"x":66,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_0","noflip":true,"x":132,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_0","noflip":true,"x":198,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn_0","noflip":true,"x":264,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn_0","noflip":true,"x":314,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_1","noflip":true,"x":364,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_1","noflip":true,"x":430,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":496,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":562,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":628,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":678,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_1","noflip":true,"x":728,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_1","noflip":true,"x":794,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":860,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":926,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":0,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":50,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_1","noflip":true,"x":100,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_1","noflip":true,"x":166,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":232,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":298,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":364,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":414,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_1","noflip":true,"x":464,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_1","noflip":true,"x":530,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":596,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":662,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":728,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":778,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_1","noflip":true,"x":828,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_1","noflip":true,"x":894,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":960,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":0,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":66,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":116,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_1","noflip":true,"x":166,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_1","noflip":true,"x":232,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":298,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":364,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":430,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":480,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_shed_a":{"kind":"b","zone":"ind","wT":4,"hT":7,"src":"v2i_shed_a","noflip":true,"x":530,"y":954,"w":64,"h":112,"file":"city_v2","boost":3},"v2_shed_b":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"v2i_shed_b","noflip":true,"x":596,"y":954,"w":80,"h":112,"file":"city_v2","boost":3},"v2_shed_c":{"kind":"b","zone":"ind","wT":6,"hT":7,"src":"v2i_shed_c","noflip":true,"x":678,"y":954,"w":96,"h":112,"file":"city_v2","boost":3},"v2_shed_d":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"v2i_shed_d","noflip":true,"x":776,"y":954,"w":80,"h":112,"file":"city_v2","boost":3},"v2_shed_e":{"kind":"b","zone":"ind","wT":8,"hT":8,"src":"v2i_shed_e","noflip":true,"x":858,"y":954,"w":128,"h":128,"file":"city_v2","boost":3},"v2_shed_f":{"kind":"b","zone":"ind","wT":7,"hT":7,"src":"v2i_shed_f","noflip":true,"x":0,"y":1084,"w":112,"h":112,"file":"city_v2","boost":3},"v2_sh48_green":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48green","noflip":true,"x":114,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_green":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64green","noflip":true,"x":164,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_rust":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48rust","noflip":true,"x":230,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_rust":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64rust","noflip":true,"x":280,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_steel":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48steel","noflip":true,"x":346,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_steel":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64steel","noflip":true,"x":396,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_blue":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48blue","noflip":true,"x":462,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_blue":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64blue","noflip":true,"x":512,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_work_a":{"kind":"b","zone":"ind","wT":8,"hT":9,"src":"v2i_work_a","noflip":true,"x":578,"y":1084,"w":128,"h":154,"file":"city_v2","boost":3},"v2_work_b":{"kind":"b","zone":"ind","wT":8,"hT":9,"src":"v2i_work_b","noflip":true,"x":708,"y":1084,"w":128,"h":154,"file":"city_v2","boost":3}});
-    Object.assign(ATLAS_TABLE, {"v2p_mansion":{"kind":"b","zone":"res","wT":13,"hT":15,"src":"v2p_mansion","noflip":true,"x":0,"y":0,"w":208,"h":240,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_firestation":{"kind":"b","zone":"biz","wT":8,"hT":7,"src":"v2p_firestation","noflip":true,"x":210,"y":0,"w":128,"h":112,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_park_formal":{"kind":"b","zone":"res","wT":13,"hT":10,"src":"v2p_park_formal","noflip":true,"x":340,"y":0,"w":208,"h":160,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play":{"kind":"b","zone":"res","wT":16,"hT":11,"src":"v2p_park_play","noflip":true,"x":0,"y":242,"w":256,"h":176,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play_s":{"kind":"b","zone":"res","wT":12,"hT":11,"src":"v2p_park_play_s","noflip":true,"x":258,"y":242,"w":192,"h":176,"file":"parks_v2","max":2,"boost":1}});
+    Object.assign(ATLAS_TABLE, {"v2p_mansion":{"kind":"b","zone":"res","wT":13,"hT":15,"src":"v2p_mansion","noflip":true,"x":0,"y":0,"w":208,"h":240,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_firestation":{"kind":"b","zone":"biz","zones":["biz","res","ind"],"wT":8,"hT":7,"src":"v2p_firestation","noflip":true,"x":210,"y":0,"w":128,"h":112,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_park_formal":{"kind":"b","zone":"res","wT":13,"hT":10,"src":"v2p_park_formal","noflip":true,"x":340,"y":0,"w":208,"h":160,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play":{"kind":"b","zone":"res","wT":16,"hT":11,"src":"v2p_park_play","noflip":true,"x":0,"y":242,"w":256,"h":176,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play_s":{"kind":"b","zone":"res","wT":12,"hT":11,"src":"v2p_park_play_s","noflip":true,"x":258,"y":242,"w":192,"h":176,"file":"parks_v2","max":2,"boost":1}});
     Object.assign(ATLAS_TABLE, BEACH_PROPS);
     for (const k of ['hospital', 'townhall', 'factory', 'school', 'library']) ATLAS_TABLE[k + '_old'] = Object.assign({}, ATLAS_TABLE[k]);
     Object.assign(ATLAS_TABLE, {"hospital":{"kind":"b","landmark":true,"zone":"res","wT":10,"hT":15,"src":"hospital","noflip":true,"x":0,"y":0,"w":160,"h":240,"file":"landmarks_v2","plotW":12},"townhall":{"kind":"b","landmark":true,"zone":"biz","wT":22,"hT":21,"src":"townhall","noflip":true,"x":162,"y":0,"w":352,"h":336,"file":"landmarks_v2","plotW":12},"factory":{"kind":"b","landmark":true,"zone":"ind","wT":12,"hT":8,"src":"factory","noflip":true,"x":0,"y":338,"w":192,"h":128,"file":"landmarks_v2","plotW":12}});
@@ -2649,6 +2683,7 @@
     ASSET_PATHS['raider_sheet'] = 'assets/raiders/raider_sheet.png';
     ASSET_PATHS['k9_sheet'] = 'assets/units/k9_gsd_sheet.png';
     ASSET_PATHS['amb_sheet'] = 'assets/map/vehicles/ambulance_sheet.png';
+    ASSET_PATHS['fe_sheet'] = 'assets/map/vehicles/fire_engine_sheet.png';
     ASSET_PATHS['gas_sheet'] = 'assets/fx/gas_plume_sheet.png';
     ASSET_PATHS['water_sheet'] = 'assets/fx/water_jet_sheet.png';
     ASSET_PATHS['parked_atlas'] = 'assets/map/vehicles/parked_atlas.png';
@@ -3858,8 +3893,8 @@
         L.junctions.forEach(j => {
             if (!j.vBottomEntry || !j.arms.s) return;
             if (gw) t.drawImage(gw, j.x - 56, j.y + half + 3, 112, 40);
-            // SLOW is painted in the approach lane (the same lane as the give-way triangle), not across the centre line.
-            if (slow && MAP_H * TILE > j.y + half + 140) t.drawImage(slow, j.x - 56, j.y + half + 62, 70 * 0.8, 64 * 0.8);
+            // SLOW is painted in the middle of the left-hand approach lane (British), clear of the centre line and the kerb.
+            if (slow && MAP_H * TILE > j.y + half + 140) t.drawImage(slow, j.x - half / 2 - 24, j.y + half + 62, 48, 46);   // centred in the left-hand lane, stretched along the road like real UK lettering
         });
     }
     function drawStation(t) {
@@ -4237,13 +4272,17 @@
             this.retreatStuck = 0;
             this.lastWpDist = Infinity;
             this._postFacing = null;
+            this.healX = this.baseX; this.healY = this.baseY; this.healHospital = false;
+            this.healT = 0; this.healNeed = 1; this.healHp0 = 0;
         }
         computeRetreatRoute() {
             this.retreatRoute = [];
             this.retreatIdx = 0;
             const start = nearestRoadNode(this.x, this.y);
             if (start) {
-                const path = findPath(start.id, BASE_NODE_ID, null);
+                let goalId = BASE_NODE_ID;
+                if (this.healHospital) { const gn = nearestRoadNode(this.healX, this.healY); if (gn) goalId = gn.id; }
+                const path = findPath(start.id, goalId, null);
                 if (path) {
                     for (const id of path) {
                         const n = getNode(id);
@@ -4251,7 +4290,7 @@
                     }
                 }
             }
-            this.retreatRoute.push({ x: this.baseX, y: this.baseY });
+            this.retreatRoute.push({ x: this.healX, y: this.healY });
         }
         mySyndicate() {
             return game.syndicates[hostOf(this.syndicateIndex)] || game.syndicates[0];
@@ -4267,6 +4306,8 @@
                 this.state = 'retreating';
                 this.shieldUp = false;
                 this.noTeleport = true;
+                const hs = healingSpot(this);                 // the hospital ward if the map has a hospital, otherwise the station
+                this.healX = hs.x; this.healY = hs.y; this.healHospital = hs.hospital;
                 this.retreatRoute = null;
                 this.retreatIdx = 0;
                 this.retreatStuck = 0;
@@ -4275,10 +4316,12 @@
             }
             if (this.state === 'retreating') {
                 this.retreatTime = (this.retreatTime || 0) + dt;
-                const distHome = Math.hypot(this.baseX - this.x, this.baseY - this.y);
-                if (distHome <= TILE * 1.2 || isAtStation(this.x, this.y) || this.retreatTime > 40) {
+                const distHome = Math.hypot(this.healX - this.x, this.healY - this.y);
+                if (distHome <= TILE * 1.2 || (!this.healHospital && isAtStation(this.x, this.y)) || this.retreatTime > 75) {
                     this.state = 'cooldown';
-                    this.cooldownTimer = OFFICER.cooldownTime;
+                    this.healT = 0; this.healHp0 = this.hp;
+                    this.healNeed = HEAL_BASE_SECS + HEAL_EXTRA_SECS * Math.max(0, 1 - this.hp / this.maxHp);
+                    this.cooldownTimer = this.healNeed;
                     this.shieldUp = true;
                     this.isMoving = false;
                     this.retreatRoute = null;
@@ -4286,7 +4329,7 @@
                     return;
                 }
                 if (!this.retreatRoute) this.computeRetreatRoute();
-                let tx = this.baseX, ty = this.baseY;
+                let tx = this.healX, ty = this.healY;
                 while (this.retreatIdx < this.retreatRoute.length) {
                     const wp = this.retreatRoute[this.retreatIdx];
                     if (Math.hypot(wp.x - this.x, wp.y - this.y) < TILE * 1.1) {
@@ -4309,10 +4352,11 @@
                 return;
             }
             if (this.state === 'cooldown') {
-                this.cooldownTimer -= dt * moraleRegenMult();
                 this.isMoving = false;
-                this.hp = Math.min(this.maxHp, this.hp + OFFICER.restRegen * dt * 0.5 * moraleRegenMult());
-                if (this.cooldownTimer <= 0) { this.state = 'active'; this.noTeleport = false; }
+                this.healT += dt * moraleRegenMult();
+                const f = Math.min(1, this.healT / Math.max(0.1, this.healNeed));
+                this.hp = Math.max(this.hp, this.healHp0 + (this.maxHp - this.healHp0) * f);       // the ambulance can top them up faster
+                if (f >= 1 || this.hp >= this.maxHp - 0.01) { this.hp = this.maxHp; this.state = 'active'; this.noTeleport = false; this.healHospital = false; }
                 return;
             }
 
@@ -4471,10 +4515,15 @@
             if (this.isAllOut) {
                 ctx.fillStyle = '#ff8a5c'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
                 drawIcon(ctx, 'bolt', sx, sy - 32, 11);
-            } else if (this.state === 'retreating' || this.state === 'cooldown') {
-                ctx.fillStyle = this.state === 'retreating' ? '#ff4444' : '#ffaa00';
-                ctx.font = '8px monospace'; ctx.textAlign = 'center';
-                ctx.fillText(this.state === 'retreating' ? '!' : '...', sx, sy - 32);
+            } else if (this.state === 'retreating') {
+                drawMedCross(ctx, sx, sy - 33, 4, (Math.floor((game.lastTime || 0) / 250) % 2) === 0);     // blinking: on the way to the hospital
+            } else if (this.state === 'cooldown') {
+                const f = Math.min(1, this.healT / Math.max(0.1, this.healNeed));
+                drawMedCross(ctx, sx - 13, sy - 33, 3, true);
+                ctx.fillStyle = 'rgba(8,12,20,0.85)'; ctx.fillRect(sx - 8, sy - 35, 22, 5);
+                ctx.fillStyle = '#6be08a'; ctx.fillRect(sx - 7, sy - 34, 20 * f, 3);              // treatment progress
+            } else if (this.state === 'active' && this.hp <= this.maxHp * HEAL_FLAG) {
+                drawMedCross(ctx, sx, sy - 33, 3, true);                                              // in the healing queue, waiting for the ambulance
             }
         }
     }
@@ -4779,7 +4828,7 @@
                 t.beingArrested = true; t.arrestOfficer = this;
                 this.state = 'grabbing'; this.carryTimer = 0; this.route = null; this.routeStuck = 0; this._carryStuck = 0;
                 spawnHitEffect(t.x, t.y);
-                showToast(':car: Arrest officer has seized a rioter and is taking them to the station!');
+                showToast(':car: Rioter seized, heading to the station.');
                 return;
             }
             this.isMoving = true;
@@ -5035,7 +5084,7 @@
         findNearestDamaged() {
             let best = null, bestD = Infinity;
             for (const b of sceneryBuildings) {
-                if (b.hp >= b.maxHp) continue;
+                if (b.hp >= b.maxHp || b.fire > 0) continue;
                 if (b.frontX === undefined) continue;
                 if (game.repairOfficers.some(r => r !== this && r.alive && r.targetBuilding === b)) continue;
                 const d = Math.hypot(b.frontX - this.x, b.frontY - this.y);
@@ -5043,7 +5092,7 @@
             }
             if (!best) {
                 for (const b of sceneryBuildings) {
-                    if (b.hp >= b.maxHp) continue;
+                    if (b.hp >= b.maxHp || b.fire > 0) continue;
                     if (b.frontX === undefined) continue;
                     const d = Math.hypot(b.frontX - this.x, b.frontY - this.y);
                     if (d < bestD) { bestD = d; best = b; }
@@ -5722,6 +5771,10 @@
     // ========== AMBULANCE ==========
     const AMB_CELL = 140, AMB_SCALE = (TILE * 3.3) / 103;
     const AMB_COOLDOWN = 90, AMB_STAY = 35, AMB_HEAL = 16, AMB_RADIUS = TILE * 7, AMB_SPEED = 5.0;
+    // Healing queue: anyone at or under HEAL_FLAG of their health is "in the queue" (red cross over their head).  Badly hurt officers
+    // (retreatHpPct) walk to the hospital ward and are treated there (progress bar over their head); the ambulance treats the rest in the field.
+    const HEAL_FLAG = 0.6, HEAL_BASE_SECS = 10, HEAL_EXTRA_SECS = 26;
+    const AMB_AUTO_MIN_WAITING = 2;          // the ambulance goes out on its own once this many officers are waiting (or one is badly hurt)
     // Emergency vehicles stay on the road: they follow the road centre lines (clear of parked cars, never touching a pavement
     // or a building) and wait short of a roadblock instead of driving through it.
     function snapToRoadLine(x, y) {
@@ -5797,6 +5850,388 @@
         }
         return { x: (BASE_TILE_X - 3) * TILE, y: (BASE_TILE_Y + 1.2) * TILE, hospital: false };
     }
+    // Where a badly hurt officer is treated: a spot in the hospital ward beside the ambulance bay, or the station on maps with no hospital.
+    function healingSpot(u) {
+        const home = ambulanceHome();
+        if (!home.hospital) return { x: u.baseX, y: u.baseY, hospital: false };
+        game._wardSeq = ((game._wardSeq || 0) + 1) % 15;
+        const k = game._wardSeq;
+        return { x: home.x - TILE * 2.4 + ((k % 5) - 2) * TILE * 0.7, y: home.y + (((k / 5) | 0) - 1) * TILE * 0.6, hospital: true };
+    }
+    // Everyone who needs treatment right now: waiting in the field, walking to the hospital, or in the ward.
+    function healQueueStats() {
+        let waiting = 0, route = 0, ward = 0, hp = 0, max = 0, worst = 1;
+        for (const o of game.officers) {
+            if (!o.alive || o.isAllOut) continue;
+            if (o.state === 'retreating') route++;
+            else if (o.state === 'cooldown') ward++;
+            else if (o.state === 'active' && o.hp <= o.maxHp * HEAL_FLAG) { waiting++; worst = Math.min(worst, o.hp / o.maxHp); }
+            else continue;
+            hp += o.hp; max += o.maxHp;
+        }
+        for (const a of game.arrestOfficers) if (a.alive && a.hp <= a.maxHp * HEAL_FLAG) { waiting++; hp += a.hp; max += a.maxHp; worst = Math.min(worst, a.hp / a.maxHp); }
+        return { waiting, route, ward, total: waiting + route + ward, pct: max ? hp / max : 1, worst };
+    }
+    function drawMedCross(ctx, x, y, s, on) {
+        if (!on) return;
+        x = Math.round(x); y = Math.round(y);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x - s - 1, y - 2, 2 * s + 2, 4); ctx.fillRect(x - 2, y - s - 1, 4, 2 * s + 2);
+        ctx.fillStyle = '#e23b3b'; ctx.fillRect(x - s, y - 1, 2 * s, 2); ctx.fillRect(x - 1, y - s, 2, 2 * s);
+    }
+    function updateHealHud(dt) {
+        game._healHudT = (game._healHudT || 0) - dt;
+        if (game._healHudT > 0) return;
+        game._healHudT = 0.25;
+        const panel = document.getElementById('heal-panel');
+        if (!panel) return;
+        const $ = id => document.getElementById(id);
+        // ----- injured officers and the ambulance
+        const st = healQueueStats();
+        const amb = game.ambulance && game.ambulance.alive ? game.ambulance : null;
+        const owned = skillOwned('ambulance');
+        const showHeal = st.total > 0 || !!amb;
+        $('heal-rows').classList.toggle('show', showHeal);
+        if (showHeal) {
+            const pct = Math.round(st.pct * 100);
+            $('heal-fill').style.width = pct + '%';
+            $('heal-fill').className = 'stat-fill heal' + (st.pct < 0.35 ? ' crit' : st.pct < 0.6 ? ' low' : '');
+            $('heal-num').textContent = st.total;
+            const counts = ':bandage: ' + st.waiting + '  :run: ' + st.route + '  :hospital: ' + st.ward;
+            if (panel._counts !== counts) { panel._counts = counts; $('heal-counts').textContent = counts; }
+            let fill = 100, label = 'Ready', wait = false;
+            if (!owned) { fill = 0; label = ':lock:'; wait = true; }
+            else if (amb) {
+                if (amb.state === 'treating') { fill = Math.round((1 - amb.timer / AMB_STAY) * 100); label = fill + '%'; }
+                else if (amb.state === 'responding') { fill = 35; label = 'Out'; }
+                else if (amb.state === 'returning') { fill = 100; label = 'Back'; wait = true; }
+                else { fill = 100; label = 'Bay'; wait = true; }
+            } else if ((game.ambulanceCooldown || 0) > 0) { fill = Math.round((1 - game.ambulanceCooldown / AMB_COOLDOWN) * 100); label = Math.ceil(game.ambulanceCooldown) + 's'; wait = true; }
+            $('amb-fill').style.width = fill + '%';
+            $('amb-fill').className = 'stat-fill amb' + (wait ? ' wait' : '');
+            if (panel._amb !== label) { panel._amb = label; $('amb-num').textContent = label; }
+        }
+        // ----- burning buildings and the fire engine
+        let burning = 0, heat = 0;
+        for (const b of sceneryBuildings) if (b.alive && b.fire > 0) { burning++; heat += b.fire; }
+        const fe = game.fireEngine && game.fireEngine.alive ? game.fireEngine : null;
+        const feOwned = skillOwned('fireengine');
+        const showFire = burning > 0 || !!fe;
+        $('fire-rows').classList.toggle('show', showFire);
+        if (showFire) {
+            $('fire-fill').style.width = Math.round(burning ? (heat / burning) * 100 : 0) + '%';
+            $('fire-num').textContent = burning;
+            let fill = 100, label = 'Ready', wait = false;
+            if (!feOwned) { fill = 0; label = ':lock:'; wait = true; }
+            else if (fe) {
+                if (fe.state === 'spraying') { fill = Math.round(fe.water / FE_TANK * 100); label = fill + '%'; }
+                else if (fe.state === 'responding') { fill = 35; label = 'Out'; }
+                else { fill = 100; label = 'Back'; wait = true; }
+            } else if ((game.fireCooldown || 0) > 0) { fill = Math.round((1 - game.fireCooldown / FE_COOLDOWN) * 100); label = Math.ceil(game.fireCooldown) + 's'; wait = true; }
+            $('fe-fill').style.width = fill + '%';
+            $('fe-fill').className = 'stat-fill amb' + (wait ? ' wait' : '');
+            if (panel._fe !== label) { panel._fe = label; $('fe-num').textContent = label; }
+        }
+        panel.classList.toggle('show', showHeal || showFire);
+    }
+    // ========== BUILDING FIRES + FIRE ENGINE ==========
+    // A battered building (under FIRE_IGNITE_HP of its health) can catch fire when it is hit, and petrol bombs can light one.  A burning building
+    // grows hotter, loses health, and can spread to its neighbours.  The fire engine leaves the fire station on its own, parks near the fire
+    // and sprays it out.  Left alone a fire burns itself out after FIRE_LIFE seconds, but by then the building is badly damaged.
+    const FIRE_IGNITE_HP = 0.72, FIRE_GROW = 0.022, FIRE_BURN_DMG = 0.0065, FIRE_SPREAD_GAP = TILE * 3;
+    const FIRE_LIFE_MIN = 70, FIRE_LIFE_MAX = 110;
+    const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 100, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
+    const FE_CELL = 140, FE_SCALE = (TILE * 3.6) / 103;
+    function rectDist(px, py, b) {
+        const x = b.x0 * TILE, y = b.y0 * TILE, w = b.wT * TILE, h = b.hT * TILE;
+        return Math.hypot(Math.max(x - px, 0, px - (x + w)), Math.max(y - py, 0, py - (y + h)));
+    }
+    function buildingGap(a, b) {
+        const dx = Math.max(a.x0 - (b.x0 + b.wT), b.x0 - (a.x0 + a.wT), 0) * TILE;
+        const dy = Math.max(a.y0 - (b.y0 + b.hT), b.y0 - (a.y0 + a.hT), 0) * TILE;
+        return Math.hypot(dx, dy);
+    }
+    function igniteBuilding(b, strength, quiet) {
+        if (!b || !b.alive || b.maxHp <= 1 || b.fire > 0 || (b.wet || 0) > 0 || /park|play|garden/.test(b.key)) return false;      // parks and playgrounds don't burn
+        b.fire = strength || 0.12;
+        b.fireLife = FIRE_LIFE_MIN + Math.random() * (FIRE_LIFE_MAX - FIRE_LIFE_MIN);
+        b.fireSpreadT = 5 + Math.random() * 4;
+        b.smoulder = 0;
+        if (game.waveStats) game.waveStats.firesStarted = (game.waveStats.firesStarted || 0) + 1;
+        const now = game.lastTime || 0;
+        if (!quiet && now - (game._fireAlertT || -1e9) > 9000) {
+            game._fireAlertT = now;
+            if (window.CordonAudio && settings.sound) CordonAudio.siren(2.4, 0.8);
+            pushMsg({ text: ':fire: Building on fire!', cls: 'alert', ttl: 3600, key: 'fire' });
+        }
+        return true;
+    }
+    function hoseBuilding(b, amt) {
+        b.wet = 16; b.sprayed = 0.4;
+        b.fire = Math.max(0, b.fire - amt);
+        if (b.fire <= 0) {
+            b.fire = 0; b.smoulder = 7;
+            pushMsg({ text: ':fire: Fire out.', cls: 'good', ttl: 2600, key: 'fireout' });
+        }
+    }
+    function burningCount() { let n = 0; for (const b of sceneryBuildings) if (b.alive && b.fire > 0) n++; return n; }
+    function updateBuildingFires(dt) {
+        for (const b of sceneryBuildings) {
+            if ((b.wet || 0) > 0) b.wet -= dt;
+            if ((b.sprayed || 0) > 0) b.sprayed -= dt;
+            if ((b.smoulder || 0) > 0) b.smoulder -= dt;
+            if (!(b.fire > 0)) continue;
+            if (!b.alive) { b.fire = 0; continue; }
+            b.fire = Math.min(1, b.fire + FIRE_GROW * dt);
+            b.hp -= b.maxHp * FIRE_BURN_DMG * b.fire * dt;                    // burning slowly eats the building
+            if (b.hp <= 0) { wreckBuilding(b, true); continue; }
+            b.fireSpreadT -= dt;
+            if (b.fireSpreadT <= 0) {
+                b.fireSpreadT = 6 + Math.random() * 4;
+                if (b.fire > 0.3) {
+                    for (const o of sceneryBuildings) {
+                        if (o === b || !o.alive || o.fire > 0 || o.maxHp <= 1 || (o.wet || 0) > 0) continue;
+                        if (buildingGap(b, o) > FIRE_SPREAD_GAP) continue;
+                        if (Math.random() < 0.1 * b.fire && igniteBuilding(o, 0.1, true)) {
+                            const now = game.lastTime || 0;
+                            if (now - (game._fireSpreadMsgT || -1e9) > 12000) { game._fireSpreadMsgT = now; pushMsg({ text: ':fire: The fire is spreading!', cls: 'alert', ttl: 3000, key: 'firespread' }); }
+                        }
+                    }
+                }
+            }
+            b.fireLife -= dt;
+            if (b.fireLife <= 0) { b.fire = 0; b.smoulder = 8; }                // an unattended fire eventually burns itself out
+        }
+    }
+    function fireHome() {
+        const b = sceneryBuildings.find(q => q.key === 'v2p_firestation');
+        if (b) {                                                           // the engine waits on the road outside the fire station's doors
+            const bx = Math.floor(b.x0 + b.wT / 2);
+            let ty = b.y0 + b.hT;
+            while (ty < MAP_H && map[ty][bx] !== TILE_ROAD) ty++;
+            if (ty < MAP_H) return { x: (bx + 0.5) * TILE, y: (ty + 1.2) * TILE, station: true };
+        }
+        return { x: (BASE_TILE_X - 3) * TILE, y: (BASE_TILE_Y + 2.2) * TILE, station: false };
+    }
+    class FireEngineVehicle {
+        constructor() {
+            const home = fireHome();
+            this.x = home.x; this.y = home.y;
+            this.dir = { x: 1, y: 0 }; this.angle = 0;
+            this.alive = true; this.state = 'responding'; this.idle = 0; this.pickT = 0;
+            this.target = null; this.water = FE_TANK; this.lightPhase = Math.random() * 10;
+            this.moving = false; this._stall = 0; this.aim = 0; this.spraying = false;
+        }
+        pickTarget() {
+            let best = null, bestS = -1e9;
+            for (const b of sceneryBuildings) {
+                if (!b.alive || !(b.fire > 0)) continue;
+                const s = b.fire * 100 - rectDist(this.x, this.y, b) * 0.06 + (b === this.target ? 20 : 0);
+                if (s > bestS) { bestS = s; best = b; }
+            }
+            return best;
+        }
+        goalFor(b) {
+            if (b.frontX !== undefined) return { x: b.frontX, y: b.frontY };
+            const n = nearestRoadNode(b.tx * TILE, b.ty * TILE);
+            return n ? { x: n.x * TILE, y: n.y * TILE } : { x: b.tx * TILE, y: b.ty * TILE };
+        }
+        update(dt) {
+            if (!this.alive) return;
+            this.lightPhase += dt;
+            const px = this.x, py = this.y;
+            const home = fireHome();
+            this.spraying = false;
+            if (this.state === 'responding' || this.state === 'spraying') {
+                this.pickT -= dt;
+                if (this.pickT <= 0 || !this.target || !(this.target.fire > 0) || !this.target.alive) { this.pickT = 0.8; this.target = this.pickTarget(); }
+            }
+            if (this.state === 'responding') {
+                if (!this.target) {
+                    this.idle += dt;
+                    if (this.idle > 2.5) this.state = 'returning';
+                } else {
+                    this.idle = 0;
+                    const g = this.goalFor(this.target);
+                    vehicleMove(this, g.x, g.y, dt, FE_SPEED);
+                    const d = rectDist(this.x, this.y, this.target);
+                    this._stall = this.moving ? 0 : this._stall + dt;
+                    if (d < FE_RANGE * 0.55 || (d < FE_RANGE * 0.9 && (this._stall > 1 || Math.hypot(g.x - this.x, g.y - this.y) < TILE * 1.5))) { this.state = 'spraying'; this._stall = 0; }
+                }
+            } else if (this.state === 'spraying') {
+                const t = this.target;
+                if (!t || !(t.fire > 0) || !t.alive) { this.state = 'responding'; this.idle = 0; this.target = null; }
+                else if (rectDist(this.x, this.y, t) > FE_RANGE * 1.2) this.state = 'responding';
+                else {
+                    this.spraying = true;
+                    this.water -= FE_USE * dt;
+                    hoseBuilding(t, FE_KNOCK * dt);
+                    for (const o of sceneryBuildings) {                       // soak the neighbours so the fire can't jump to them
+                        if (o !== t && o.alive && buildingGap(t, o) <= FIRE_SPREAD_GAP) o.wet = Math.max(o.wet || 0, 8);
+                    }
+                    if (this.water <= 0) { this.water = 0; this.state = 'returning'; pushMsg({ text: ':firetruck: Fire engine out of water.', cls: 'alert', ttl: 2600, key: 'fewater' }); }
+                }
+            } else if (this.state === 'returning') {
+                vehicleMove(this, home.x, home.y, dt, FE_SPEED);
+                const dh = Math.hypot(home.x - this.x, home.y - this.y);
+                this._stall = this.moving ? 0 : this._stall + dt;
+                if (dh < TILE * 2.5 || (this._stall > 1.2 && dh < TILE * 6)) {
+                    this.alive = false; game.fireCooldown = FE_COOLDOWN;
+                    showToast(home.station ? ':firetruck: Fire engine back at the fire station.' : ':firetruck: Fire engine back at the station.'); renderOptionsPanel();
+                }
+            }
+            this.moving = Math.hypot(this.x - px, this.y - py) > 0.05;
+            if (this.moving) {
+                const want = Math.atan2(this.dir.y, this.dir.x);
+                let diff = want - this.angle; while (diff > Math.PI) diff -= 2 * Math.PI; while (diff < -Math.PI) diff += 2 * Math.PI;
+                this.angle += diff * Math.min(1, dt * 8);
+            }
+        }
+        draw(ctx) {
+            if (!this.alive) return;
+            const sx = this.x - game.camera.x, sy = this.y - game.camera.y;
+            if (sx < -140 || sy < -140 || sx > game.width + 140 || sy > game.height + 140) return;
+            const sheet = assets['fe_sheet'];
+            ctx.fillStyle = 'rgba(0,0,0,0.28)';
+            ctx.beginPath(); ctx.ellipse(sx, sy + 7, TILE * 1.6, TILE * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+            if (sheet) {
+                let deg = (this.angle * 180 / Math.PI) % 360; if (deg < 0) deg += 360;
+                const fi = Math.round(deg / 7.5) % 48, col = fi % 7, row = (fi / 7) | 0;
+                const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(sheet, col * FE_CELL, row * FE_CELL, FE_CELL, FE_CELL, sx - FE_CELL / 2 * FE_SCALE, sy - FE_CELL / 2 * FE_SCALE, FE_CELL * FE_SCALE, FE_CELL * FE_SCALE);
+                ctx.imageSmoothingEnabled = smooth;
+            }
+            // roof monitor (the water gun): turns to face the fire
+            const nzx = sx, nzy = sy - 7;
+            let ax = nzx + Math.cos(this.angle) * 14, ay = nzy + Math.sin(this.angle) * 14, hasAim = false;
+            const t = this.target;
+            if (t && this.state === 'spraying') {
+                const bx = Math.max(t.x0 * TILE, Math.min(this.x, (t.x0 + t.wT) * TILE)), by = Math.max(t.y0 * TILE, Math.min(this.y, (t.y0 + t.hT) * TILE));
+                const ix = bx + (t.x0 * TILE + t.wT * TILE / 2 - bx) * 0.25, iy = by + (t.y0 * TILE + t.hT * TILE / 2 - by) * 0.25;
+                ax = ix - game.camera.x; ay = iy - game.camera.y; hasAim = true;
+            }
+            const ang = Math.atan2(ay - nzy, ax - nzx);
+            ctx.fillStyle = '#4a4f5c'; ctx.beginPath(); ctx.arc(nzx, nzy, 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#c9ced9'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(nzx, nzy); ctx.lineTo(nzx + Math.cos(ang) * 7, nzy + Math.sin(ang) * 7); ctx.stroke();
+            if (this.spraying && hasAim) {
+                const tt = (game.lastTime || 0) / 1000;
+                const sx0 = nzx + Math.cos(ang) * 7, sy0 = nzy + Math.sin(ang) * 7;
+                const len = Math.hypot(ax - sx0, ay - sy0);
+                const mx = (sx0 + ax) / 2, my = (sy0 + ay) / 2 - Math.min(16, len * 0.18);
+                ctx.save();
+                ctx.strokeStyle = 'rgba(190,225,255,0.5)'; ctx.lineWidth = 2.6;
+                ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.quadraticCurveTo(mx, my, ax, ay); ctx.stroke();
+                for (let i = 0; i < 18; i++) {
+                    const u = (tt * 2.6 + i / 18) % 1;
+                    const qx = (1 - u) * (1 - u) * sx0 + 2 * (1 - u) * u * mx + u * u * ax;
+                    const qy = (1 - u) * (1 - u) * sy0 + 2 * (1 - u) * u * my + u * u * ay;
+                    ctx.fillStyle = 'rgba(235,247,255,' + (0.55 + 0.4 * (1 - u)).toFixed(2) + ')';
+                    ctx.beginPath(); ctx.arc(qx, qy, 1.1 + 1.3 * (1 - u), 0, Math.PI * 2); ctx.fill();
+                }
+                for (let i = 0; i < 7; i++) {                                    // splash where it lands
+                    const a = tt * 7 + i * 0.9, r = 3 + 5 * ((tt * 3 + i * 0.37) % 1);
+                    ctx.fillStyle = 'rgba(225,242,255,' + (0.5 * (1 - (r - 3) / 5)).toFixed(2) + ')';
+                    ctx.beginPath(); ctx.arc(ax + Math.cos(a) * r, ay + Math.sin(a) * r * 0.7, 1.6, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            }
+            // blue beacons
+            const flash = Math.sin(this.lightPhase * 11) > 0;
+            const fx = Math.cos(this.angle), fy = Math.sin(this.angle), qx = -fy, qy = fx;
+            const lx = sx + fx * TILE * 0.55 + qx * (flash ? 1 : -1) * 4, ly = sy - 5 + fy * TILE * 0.55 + qy * (flash ? 1 : -1) * 4;
+            const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TILE * 1.4);
+            g.addColorStop(0, 'rgba(140,195,255,0.95)'); g.addColorStop(0.35, 'rgba(40,110,255,0.45)'); g.addColorStop(1, 'rgba(0,60,255,0)');
+            ctx.fillStyle = g; ctx.fillRect(lx - TILE * 1.4, ly - TILE * 1.4, TILE * 2.8, TILE * 2.8);
+            // water tank bar
+            if (this.state === 'spraying' || this.water < FE_TANK) {
+                const f = Math.max(0, Math.min(1, this.water / FE_TANK));
+                ctx.fillStyle = 'rgba(8,12,20,0.88)'; ctx.fillRect(sx - 20, sy - 40, 40, 7);
+                ctx.fillStyle = '#58b4ff'; ctx.fillRect(sx - 19, sy - 39, 38 * f, 5);
+                drawIcon(ctx, 'fire', sx - 28, sy - 37, 9);
+            }
+        }
+    }
+    function deployFireEngine(auto) {
+        auto = auto === true;
+        if (!skillOwned('fireengine')) { if (!auto) showToast(':lock: The fire engine is locked. Unlock it in Skills.'); return; }
+        if (game.fireEngine && game.fireEngine.alive) { if (!auto) showToast(':firetruck: The fire engine is already out.'); return; }
+        if ((game.fireCooldown || 0) > 0) { if (!auto) showToast(':firetruck: Refilling — ' + Math.ceil(game.fireCooldown) + 's.'); return; }
+        if (!sceneryBuildings.some(b => b.alive && b.fire > 0)) { if (!auto) showToast(':firetruck: No fires right now.'); return; }
+        game.fireEngine = new FireEngineVehicle();
+        showToast(auto ? ':firetruck: Fire engine on its way.' : ':firetruck: Fire engine dispatched.');
+        renderOptionsPanel();
+    }
+    function updateFireEngine(dt) {
+        updateBuildingFires(dt);
+        if (game.fireCooldown > 0) {
+            game.fireCooldown = Math.max(0, game.fireCooldown - dt);
+            game._fePanel = (game._fePanel || 0) + dt;
+            if (game.selectedSyndicate === STATION_INDEX && game._fePanel > 1) { game._fePanel = 0; renderOptionsPanel(); }
+        }
+        if (game.fireEngine && game.fireEngine.alive) game.fireEngine.update(dt);
+        game._autoFeT = (game._autoFeT || 0) + dt;
+        if (game.autoFireEngine !== false && game._autoFeT > 1 && !(game.fireEngine && game.fireEngine.alive) && !((game.fireCooldown || 0) > 0) && skillOwned('fireengine')) {
+            game._autoFeT = 0;
+            if (sceneryBuildings.some(b => b.alive && b.fire >= FE_AUTO_MIN)) deployFireEngine(true);     // auto-deploy once a fire has taken hold
+        }
+    }
+    function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+    function flameShape(ctx, cx, by, fw, fh, sway, col) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(cx - fw / 2, by);
+        ctx.quadraticCurveTo(cx - fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + sway, by - fh);
+        ctx.quadraticCurveTo(cx + fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + fw / 2, by);
+        ctx.closePath(); ctx.fill();
+    }
+    function drawBuildingFires(ctx) {
+        const t = (game.lastTime || 0) / 1000;
+        for (const b of sceneryBuildings) {
+            const burning = b.fire > 0 && b.alive, smouldering = (b.smoulder || 0) > 0 && b.alive;
+            if (!burning && !smouldering) continue;
+            const x = b.x0 * TILE - game.camera.x, y = b.y0 * TILE - game.camera.y, w = b.wT * TILE, h = b.hT * TILE;
+            if (x > game.width + 40 || y > game.height + 40 || x + w < -40 || y + h < -70) continue;
+            const I = burning ? b.fire : 0.12;
+            const seed = b.x0 * 13.7 + b.y0 * 7.1;
+            ctx.save();
+            if (burning) {
+                const glow = ctx.createRadialGradient(x + w / 2, y + h * 0.45, 0, x + w / 2, y + h * 0.45, Math.max(w, h) * 0.75);
+                glow.addColorStop(0, 'rgba(255,150,40,' + (0.30 * I).toFixed(2) + ')'); glow.addColorStop(1, 'rgba(255,90,10,0)');
+                ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = glow;
+                ctx.fillRect(x - w * 0.4, y - h * 0.5, w * 1.8, h * 2);
+                ctx.globalCompositeOperation = 'source-over';
+                const n = Math.min(26, Math.max(3, Math.round((w / 7) * (0.35 + 0.65 * I))));
+                for (let i = 0; i < n; i++) {
+                    const fx = x + 4 + hash01(seed + i * 3.1) * (w - 8);
+                    const by = y + h * (0.22 + 0.5 * hash01(seed + i * 7.7));
+                    const fl = 0.75 + 0.25 * Math.sin(t * 9 + i * 1.7);
+                    const fh = (7 + 17 * I) * (0.65 + 0.35 * hash01(seed + i * 5.3)) * fl;
+                    const fw = 6 + 5 * I;
+                    const sway = Math.sin(t * 7 + i * 2.1) * fw * 0.28;
+                    flameShape(ctx, fx, by, fw, fh, sway, 'rgba(226,64,14,0.92)');
+                    flameShape(ctx, fx, by, fw * 0.66, fh * 0.74, sway * 0.8, 'rgba(255,152,28,0.95)');
+                    flameShape(ctx, fx, by, fw * 0.34, fh * 0.46, sway * 0.6, 'rgba(255,232,120,0.95)');
+                }
+            }
+            for (let k = 0; k < 3; k++) {                                          // smoke drifting up and to the right
+                const sx0 = x + w * (0.22 + 0.28 * k);
+                for (let j = 0; j < 6; j++) {
+                    const u = (t * 0.32 + j / 6 + k * 0.31) % 1;
+                    const py = y + h * 0.25 - u * (h * 0.9 + 14), px = sx0 + Math.sin(u * 6 + k) * 6 + u * 14;
+                    ctx.fillStyle = 'rgba(48,48,54,' + (0.34 * (1 - u) * (burning ? 0.5 + 0.5 * I : 0.5)).toFixed(3) + ')';
+                    ctx.beginPath(); ctx.arc(px, py, 4 + u * 10, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+            if ((b.sprayed || 0) > 0) {                                           // steam where the hose hits
+                for (let i = 0; i < 8; i++) {
+                    const u = (t * 0.9 + i / 8) % 1;
+                    ctx.fillStyle = 'rgba(240,245,250,' + (0.4 * (1 - u)).toFixed(3) + ')';
+                    ctx.beginPath(); ctx.arc(x + w * (0.2 + 0.6 * hash01(seed + i)), y + h * 0.35 - u * 22, 3 + u * 7, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+    }
     class AmbulanceVehicle {
         constructor() {
             const home = ambulanceHome();
@@ -5846,16 +6281,18 @@
                     if (Math.abs(fx) > Math.abs(fy)) { fx = Math.sign(fx) || 1; fy = 0; } else { fx = 0; fy = Math.sign(fy) || 1; }
                     const g = clampOfficerTarget(c.x - fx * TILE * 6, c.y - fy * TILE * 6);
                     vehicleMove(this, g.x, g.y, dt, AMB_SPEED);
-                    if (Math.hypot(c.x - this.x, c.y - this.y) < AMB_RADIUS * 0.8) { this.state = 'treating'; this.timer = AMB_STAY; }
+                    const dC = Math.hypot(c.x - this.x, c.y - this.y);
+                    this._stall = this.moving ? 0 : (this._stall || 0) + dt;                 // held up behind the line (a syndicate across the road is a roadblock): treat from where it stands
+                    if (dC < AMB_RADIUS * 0.8 || (this._stall > 1.2 && dC < AMB_RADIUS * 2.2)) { this.state = 'treating'; this.timer = AMB_STAY; this._stall = 0; }
                 }
             } else if (this.state === 'treating') {
                 this.timer -= dt;
                 const c = this.target >= 0 ? this.centre(this.target) : null;
-                if (c && Math.hypot(c.x - this.x, c.y - this.y) > AMB_RADIUS * 1.1) this.state = 'responding';
+                if (c && Math.hypot(c.x - this.x, c.y - this.y) > AMB_RADIUS * 2.4) this.state = 'responding';
                 let any = false;
                 const heal = (u) => {
                     if (!u.alive || u.hp >= u.maxHp) return;
-                    if (Math.hypot(u.x - this.x, u.y - this.y) > AMB_RADIUS) return;
+                    if (Math.hypot(u.x - this.x, u.y - this.y) > AMB_RADIUS * 1.35) return;
                     u.hp = Math.min(u.maxHp, u.hp + AMB_HEAL * dt); any = true;
                 };
                 game.officers.forEach(heal); game.arrestOfficers.forEach(heal); game.handlers.forEach(heal); game.tearGasOfficers.forEach(heal);
@@ -5882,7 +6319,7 @@
             if (this.state === 'treating') {
                 const pulse = 0.5 + 0.5 * Math.sin(this.lightPhase * 3);
                 ctx.save(); ctx.strokeStyle = 'rgba(80,230,120,' + (0.35 + 0.25 * pulse).toFixed(2) + ')'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-                ctx.beginPath(); ctx.arc(sx, sy, AMB_RADIUS, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+                ctx.beginPath(); ctx.arc(sx, sy, AMB_RADIUS * 1.35, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
                 ctx.fillStyle = 'rgba(80,230,120,0.07)'; ctx.fill(); ctx.restore();
             }
             const sheet = assets['amb_sheet'];
@@ -5903,18 +6340,26 @@
                 g.addColorStop(0, 'rgba(140,195,255,0.95)'); g.addColorStop(0.35, 'rgba(40,110,255,0.45)'); g.addColorStop(1, 'rgba(0,60,255,0)');
                 ctx.fillStyle = g; ctx.fillRect(lx - TILE * 1.4, ly - TILE * 1.4, TILE * 2.8, TILE * 2.8);
             });
+            if (this.state === 'treating') {                                   // treatment progress bar over the ambulance
+                const f = Math.max(0, Math.min(1, 1 - this.timer / AMB_STAY));
+                ctx.fillStyle = 'rgba(8,12,20,0.88)'; ctx.fillRect(sx - 20, sy - 40, 40, 7);
+                ctx.fillStyle = '#6be08a'; ctx.fillRect(sx - 19, sy - 39, 38 * f, 5);
+                drawMedCross(ctx, sx - 28, sy - 37, 3, true);
+            } else if (this.state === 'responding') {
+                drawMedCross(ctx, sx, sy - 34, 4, (Math.floor((game.lastTime || 0) / 250) % 2) === 0);
+            }
         }
     }
-    function deployAmbulance() {
-        if (!skillOwned('ambulance')) { showToast(':lock: The ambulance is locked. Unlock it in Skills.'); return; }
-        if (game.ambulance && game.ambulance.alive) { showToast(':ambulance: The ambulance is already out.'); return; }
-        if ((game.ambulanceCooldown || 0) > 0) { showToast(':ambulance: Ambulance restocking — ' + Math.ceil(game.ambulanceCooldown) + 's.'); return; }
+    function deployAmbulance(auto) {
+        auto = auto === true;
+        if (!skillOwned('ambulance')) { if (!auto) showToast(':lock: The ambulance is locked. Unlock it in Skills.'); return; }
+        if (game.ambulance && game.ambulance.alive) { if (!auto) showToast(':ambulance: The ambulance is already out.'); return; }
+        if ((game.ambulanceCooldown || 0) > 0) { if (!auto) showToast(':ambulance: Ambulance restocking — ' + Math.ceil(game.ambulanceCooldown) + 's.'); return; }
         const amb = new AmbulanceVehicle();
         let anyHurt = false;
         for (let i = 0; i < OFFICER_SYNDICATES; i++) if (amb.missing(i) > 2) { anyHurt = true; break; }
         game.ambulance = amb;
-        if (anyHurt) showToast(':ambulance: UK ambulance dispatched — it will treat the most injured syndicate.');
-        else showToast(':ambulance: Ambulance dispatched — nobody is hurt yet, so it will wait at its bay until someone is.');
+        showToast(auto ? ':ambulance: Ambulance on its way.' : ':ambulance: Ambulance dispatched.');
         renderOptionsPanel();
     }
     function updateAmbulance(dt) {
@@ -5924,6 +6369,14 @@
             if (game.selectedSyndicate === STATION_INDEX && game._ambPanel > 1) { game._ambPanel = 0; renderOptionsPanel(); }
         }
         if (game.ambulance && game.ambulance.alive) game.ambulance.update(dt);
+        // Auto-deploy: when enough officers are waiting in the queue (or one is badly hurt) the ambulance leaves the hospital by itself.
+        game._autoAmbT = (game._autoAmbT || 0) + dt;
+        if (game.autoAmbulance !== false && game._autoAmbT > 1 && !(game.ambulance && game.ambulance.alive) && !((game.ambulanceCooldown || 0) > 0) && skillOwned('ambulance')) {
+            game._autoAmbT = 0;
+            const st = healQueueStats();
+            if (st.waiting >= AMB_AUTO_MIN_WAITING || (st.waiting >= 1 && st.worst < 0.4)) deployAmbulance(true);
+        }
+        updateHealHud(dt);
     }
 
 
@@ -6212,7 +6665,7 @@
         profile.coins += pay; game.runCoins += pay; saveProfile();
         game.crowdMood = Math.max(0, game.crowdMood - 4);
         const who = (o && o.syndicateIndex >= 0) ? 'S' + (o.syndicateIndex + 1) : 'An officer';
-        showToast(':lock: ' + who + ' lifted a marked rioter. Crowd calmer, chiefs pleased +' + pay + ' :coin:');
+        showToast(':lock: ' + who + ' lifted a marked rioter. +' + pay + ' :coin:');
         if (o && o.syndicateIndex >= 0) commanderShout(o.syndicateIndex, 'Marked one — got him!');
     }
 
@@ -6602,7 +7055,7 @@
             sfx('hit', 0.5);
             if (this.gunnerHp[i] <= 0) {
                 this.gunnerHp[i] = 0;
-                showToast(':van: A baton-round gunner is down! They return when the station repairs the van.');
+                showToast(':van: A baton-round gunner is down.');
             }
         }
         destroy() {
@@ -6612,7 +7065,7 @@
             clearBlockades();
             for (let k = 0; k < 6; k++) spawnHitEffect(this.x + (Math.random() - 0.5) * TILE * 3, this.y + (Math.random() - 0.5) * TILE * 1.5);
             sfx('slam', 0.8); triggerShake(3);
-            showToast(':car: ' + (this.kind === 'rubberbullet' ? 'The rubber bullet van' : 'The water cannon vehicle') + ' has been wrecked! A replacement arrives next night.');
+            showToast(':car: ' + (this.kind === 'rubberbullet' ? 'The rubber bullet van' : 'The water cannon vehicle') + ' wrecked.');
         }
         repairFull() {
             this.hp = this.maxHp;
@@ -7863,7 +8316,7 @@
                                         t: 0, duration: 0.8, dmg: 5, aoe: TILE * 1.2 });
                 incite(this.x, this.y, TILE * 10, 18);
                 sfx('glass', 0.6);
-                if (!game._agitToast || (game.lastTime || 0) - game._agitToast > 15000) { game._agitToast = game.lastTime || 1; showToast(':eye: An agitator is throwing bottles. Arrest them to calm the crowd.'); }
+                if (!game._agitToast || (game.lastTime || 0) - game._agitToast > 15000) { game._agitToast = game.lastTime || 1; showToast(':eye: An agitator is throwing bottles.'); }
             }
         }
         updateCrowd(dt) {
@@ -7898,7 +8351,7 @@
                 if (!this.pushCounted) { this.pushCounted = true; game.waveStats.pushed = (game.waveStats.pushed || 0) + 1; }
                 const hi = pusher.index !== undefined ? pusher.index : 0, now = game.lastTime || 0;
                 if (now - (pusher._pushShoutAt || -1e9) > 14000) { pusher._pushShoutAt = now; for (let k = 0; k < OFFICER_SYNDICATES; k++) if (game.syndicates[k] === pusher) commanderShout(k, 'Move along. Keep moving.'); }
-                if (this.pushedT > 7 && now - (game._pushToastAt || -1e9) > 40000) { game._pushToastAt = now; showToast(':warning: Pushing a crowd along for long winds it up. Let them breathe.'); }
+                if (this.pushedT > 7 && now - (game._pushToastAt || -1e9) > 40000) { game._pushToastAt = now; showToast(':warning: The crowd is getting wound up.'); }
                 return;
             }
             this.pushedT = Math.max(0, (this.pushedT || 0) - dt * 0.5);
@@ -8625,14 +9078,16 @@
             }
         }
         spawnHitEffect(b.tx * TILE, b.ty * TILE);
-        if (b.hp <= 0) {
-            b.hp = 0; b.alive = false;
-            game.buildingsDestroyed++;
-            damageBase(6);
-            markSceneryDirty();
-            sfx('slam'); triggerShake(5);
-            showToast(':ruins: A building has been wrecked!');
-        }
+        if (b.hp <= 0) wreckBuilding(b, false);
+        else if (b.maxHp > 1 && !(b.fire > 0) && b.hp < b.maxHp * FIRE_IGNITE_HP && Math.random() < (game.allOutRiot ? 0.14 : 0.06)) igniteBuilding(b, 0.15);   // a battered building can catch fire
+    }
+    function wreckBuilding(b, byFire) {
+        b.hp = 0; b.alive = false; b.fire = 0; b.smoulder = 0;
+        game.buildingsDestroyed++;
+        damageBase(6);
+        markSceneryDirty();
+        sfx('slam'); triggerShake(5);
+        showToast(byFire ? ':fire: A building has burnt down.' : ':ruins: A building has been wrecked!');
     }
 
     // ========== COMBAT ==========
@@ -8821,6 +9276,10 @@
     function petrolBurst(x, y) {
         sfx('glass', 0.9); triggerShake(2.4);
         game.fires.push({ x, y, t: 6, max: 6, r: TILE * 1.5 });
+        for (const b of sceneryBuildings) {                                  // a petrol bomb thrown at a building can set it alight
+            if (!b.alive || b.maxHp <= 1 || b.fire > 0) continue;
+            if (rectDist(x, y, b) < TILE * 2.5 && Math.random() < 0.5) igniteBuilding(b, 0.2);
+        }
         const near = game.officers.filter(o => o.alive && !o.isAllOut && Math.hypot(o.x - x, o.y - y) < TILE * 3.2)
             .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
         let start = 0;
@@ -9210,7 +9669,7 @@
                 return;
             } else {
                 sy.tactic = 'pulse'; startPulse(sy);
-                showToast(':burst: Pulse — the front rank steps out in fives, covered by the rank behind.');
+                showToast(':burst: Pulse');
             }
         } else {
             if (sy.tactic === 'pulse') stopPulse(sy);
@@ -9772,7 +10231,7 @@
             return;
         }
         if (repairTeamActive(teamIdx)) { say(':worker: Repair team ' + (teamIdx + 1) + ' already deployed.'); return; }
-        if (!sceneryBuildings.some(b => b.hp < b.maxHp && b.frontX !== undefined)) {
+        if (!sceneryBuildings.some(b => b.hp < b.maxHp && !(b.fire > 0) && b.frontX !== undefined)) {
             say(':worker: No damaged buildings — nothing to repair yet.');
             return;
         }
@@ -10075,7 +10534,7 @@
         announceWave(exits.length, gateCount);
         if (allOut) {
             riotAlert(':siren: ALL-OUT RIOT! Only rioters tonight. They will not give up.');
-            showToast(':siren: ALL-OUT RIOT! They are after the station, the officers and the buildings. Watch for petrol bombers.');
+            showToast(':siren: ALL-OUT RIOT!');
             commanderShoutAll('ALL-OUT RIOT! Hold the station!');
         } else commanderShoutAll('Here they come — hold the line!');
         if (window.CordonAudio) {                  // radio crackle + control-room voice (also shown as text)
@@ -10827,8 +11286,29 @@
             else if (ambOut) { ab.textContent = ':ambulance: Ambulance (out)'; ab.disabled = true; ab.classList.add('active-choice'); }
             else if (acd > 0) { ab.textContent = ':ambulance: Ambulance (' + Math.ceil(acd) + 's)'; ab.disabled = true; }
             else ab.textContent = ':ambulance: Send Ambulance';
-            ab.addEventListener('click', deployAmbulance);
+            ab.addEventListener('click', () => deployAmbulance());
             panel.appendChild(ab);
+            const aab = document.createElement('button');
+            aab.textContent = ':repeat: Auto Ambulance: ' + (game.autoAmbulance !== false ? 'ON' : 'OFF');
+            if (game.autoAmbulance !== false) aab.classList.add('active-choice');
+            if (!skillOwned('ambulance')) { aab.textContent = ':lock: Auto Ambulance'; aab.classList.add('locked'); }
+            aab.addEventListener('click', () => { if (!skillOwned('ambulance')) return; game.autoAmbulance = game.autoAmbulance === false; renderOptionsPanel(); });
+            panel.appendChild(aab);
+
+            const fb = document.createElement('button');
+            const feOut = game.fireEngine && game.fireEngine.alive, fcd = game.fireCooldown || 0;
+            if (!skillOwned('fireengine')) { fb.textContent = ':lock: Fire Engine'; fb.classList.add('locked'); }
+            else if (feOut) { fb.textContent = ':firetruck: Fire Engine (out)'; fb.disabled = true; fb.classList.add('active-choice'); }
+            else if (fcd > 0) { fb.textContent = ':firetruck: Fire Engine (' + Math.ceil(fcd) + 's)'; fb.disabled = true; }
+            else fb.textContent = ':firetruck: Send Fire Engine';
+            fb.addEventListener('click', () => deployFireEngine());
+            panel.appendChild(fb);
+            const fab = document.createElement('button');
+            fab.textContent = ':repeat: Auto Fire Engine: ' + (game.autoFireEngine !== false ? 'ON' : 'OFF');
+            if (game.autoFireEngine !== false) fab.classList.add('active-choice');
+            if (!skillOwned('fireengine')) { fab.textContent = ':lock: Auto Fire Engine'; fab.classList.add('locked'); }
+            fab.addEventListener('click', () => { if (!skillOwned('fireengine')) return; game.autoFireEngine = game.autoFireEngine === false; renderOptionsPanel(); });
+            panel.appendChild(fab);
 
             const hb = document.createElement('button');
             const heliOut = game.heli && game.heli.alive, hcd = game.heliCooldown || 0;
@@ -10846,7 +11326,7 @@
             auto.addEventListener('click', () => {
                 if (!repairTeamUnlocked(0)) { showToast(':lock: Unlock a repair team in Skills first.'); return; }
                 game.autoRepair = !game.autoRepair;
-                showToast(game.autoRepair ? ':repeat: Auto-repair ON — teams deploy once a building is over half wrecked.'
+                showToast(game.autoRepair ? ':repeat: Auto-repair ON'
                                          : ':repeat: Auto-repair OFF.');
                 renderOptionsPanel(); updateSelectionUI();
             });
@@ -11387,6 +11867,7 @@
         game.commanders.forEach(c => { if (c.alive) all.push(c); });
         for (const pv of parkedVehicles) all.push(pv);
         if (game.ambulance && game.ambulance.alive) all.push(game.ambulance);
+        if (game.fireEngine && game.fireEngine.alive) all.push(game.fireEngine);
         STATION_LAMP.x = BASE_TILE_X * TILE + 8; STATION_LAMP.y = (STATION_TY0 - 0.35) * TILE;
         all.push(STATION_LAMP);
         all.sort((a, b) => a.y - b.y);
@@ -11396,6 +11877,7 @@
         if (game.vehicle2 && game.vehicle2.alive) game.vehicle2.draw(ctx); else if (game.vehicle2) game.vehicle2.drawWreck(ctx);
 
         drawFires(ctx);
+        drawBuildingFires(ctx);
         drawProjectiles(ctx);
         drawCallouts(ctx);
         drawRubberTracers(ctx);
@@ -11570,6 +12052,15 @@
             ctx.fillStyle = PLAYER_HOT;
             ctx.fillRect(PX(game.ambulance.x) - 1, PX(game.ambulance.y) - 1, 3, 3);
         }
+        if (game.fireEngine && game.fireEngine.alive) {
+            ctx.fillStyle = PLAYER_HOT;
+            ctx.fillRect(PX(game.fireEngine.x) - 1, PX(game.fireEngine.y) - 1, 3, 3);
+        }
+        for (const b of sceneryBuildings) {                                    // burning buildings flicker orange on the minimap
+            if (!b.alive || !(b.fire > 0)) continue;
+            ctx.fillStyle = (Math.floor((game.lastTime || 0) / 300) % 2) ? '#ffb02e' : '#ff5a1e';
+            ctx.fillRect(PX(b.tx * TILE) - 2, PX(b.ty * TILE) - 2, 5, 5);
+        }
         if (game.vehicle && game.vehicle.alive) {
             ctx.fillStyle = PLAYER_HOT;
             ctx.fillRect(PX(game.vehicle.x) - 1, PX(game.vehicle.y) - 1, 4, 4);
@@ -11733,7 +12224,7 @@
                 game.autoRepairTimer = (game.autoRepairTimer || 0) - dt;
                 if (game.autoRepairTimer <= 0) {
                     game.autoRepairTimer = 2.5;
-                    const badly = sceneryBuildings.some(b => b.frontX !== undefined && b.hp < b.maxHp * (1 - AUTO_REPAIR_THRESHOLD));
+                    const badly = sceneryBuildings.some(b => b.frontX !== undefined && !(b.fire > 0) && b.hp < b.maxHp * (1 - AUTO_REPAIR_THRESHOLD));
                     if (badly) {
                         const t2 = freeRepairTeam();
                         if (t2 >= 0) deployRepairTeam(t2, true);
@@ -11782,6 +12273,7 @@
             if (game.vehicle) game.vehicle.update(dt);
             if (game.vehicle2) game.vehicle2.update(dt);
             updateAmbulance(dt);
+            updateFireEngine(dt);
             updateHeli(dt);
             updateHeliMarks(dt);
             updateProjectiles(dt);
@@ -11839,7 +12331,8 @@
         game.arrestOfficers = []; game.k9s = []; game.handlers = [];
         game.tearGasOfficers = [];
         game.commanders = [];
-        game.ambulance = null; game.ambulanceCooldown = 0; game.camGlide = 1.4;
+        game.ambulance = null; game.ambulanceCooldown = 0; game.fireEngine = null; game.fireCooldown = 0; game.camGlide = 1.4;
+        for (const b of sceneryBuildings) { b.fire = 0; b.wet = 0; b.smoulder = 0; }
         game.heli = null; game.heliCooldown = 0;
         game.townSeed = (Math.random() * 0x7fffffff) | 0;
         game.projectiles = [];
@@ -12285,6 +12778,11 @@
             switchMap(next); mapBtn(); showToast(':map: ' + CordonMaps.get(next).name);
         });
         mapBtn();
+        $('t-fire').addEventListener('click', () => {
+            const near = sceneryBuildings.filter(b => b.alive && b.maxHp > 1 && !(b.fire > 0))
+                .sort((a, b) => Math.hypot(a.tx * TILE - game.camera.x - game.width / 2, a.ty * TILE - game.camera.y - game.height / 2) - Math.hypot(b.tx * TILE - game.camera.x - game.width / 2, b.ty * TILE - game.camera.y - game.height / 2));
+            if (near.length) { near[0].hp = Math.min(near[0].hp, near[0].maxHp * 0.6); igniteBuilding(near[0], 0.35); }
+        });
         $('t-allout').addEventListener('click', () => {
             if (game.waveState !== 'intermission') { showToast('Wait for the night to finish first'); return; }
             game.waveNumber = Math.ceil(game.waveNumber / 10) * 10;          // jump to the next tenth night

@@ -72,6 +72,21 @@
         border-radius: 7px; padding: 5px 7px; display: flex; flex-direction: column; gap: 4px;
         backdrop-filter: blur(5px); box-shadow: 0 2px 8px rgba(0,0,0,.5); width: 152px; }
     .stat-line { display: flex; align-items: center; gap: 4px; }
+    #heal-panel {
+        background: rgba(13, 16, 23, 0.86); border: 1px solid #2e3a4f; border-radius: 7px; padding: 5px 7px;
+        display: none; flex-direction: column; gap: 3px; width: 152px; box-sizing: border-box; flex: 0 0 auto;
+        backdrop-filter: blur(5px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    #heal-panel.show { display: flex; }
+    #heal-rows, #fire-rows { display: none; flex-direction: column; gap: 3px; }
+    #heal-rows.show, #fire-rows.show { display: flex; }
+    #heal-counts { display: flex; justify-content: space-between; font-size: 8.5px; color: #cfe6ff; font-weight: 700; min-height: 12px; }
+    .stat-fill.heal { background: linear-gradient(180deg, #7ff0a0, #2fae5c); }
+    .stat-fill.heal.low { background: linear-gradient(180deg, #e8b24e, #b06a20); }
+    .stat-fill.heal.crit { background: linear-gradient(180deg, #e86858, #a02020); }
+    .stat-fill.amb { background: linear-gradient(180deg, #8cc8ff, #2a7fc9); }
+    .stat-fill.amb.wait { background: linear-gradient(180deg, #8a93a6, #565f72); }
+    .stat-fill.fire { background: linear-gradient(180deg, #ffd35a, #e8571a); }
     .stat-icon { font-size: 11px; width: 15px; text-align: center; flex: 0 0 auto; }
     .stat-track { flex: 1 1 auto; height: 7px; min-width: 56px;
         background: #060a0c; border: 1px solid #1d2a2e; border-radius: 5px; overflow: hidden; }
@@ -375,6 +390,33 @@
                 <span class="stat-num" id="hope-num">100%</span>
             </div>
         </div>
+        <div id="heal-panel">
+            <div id="heal-rows">
+                <div class="stat-line">
+                    <span class="stat-icon">:station:</span>
+                    <div class="stat-track"><div class="stat-fill heal" id="heal-fill"></div></div>
+                    <span class="stat-num" id="heal-num">0</span>
+                </div>
+                <div id="heal-counts"></div>
+                <div class="stat-line">
+                    <span class="stat-icon">:ambulance:</span>
+                    <div class="stat-track"><div class="stat-fill amb" id="amb-fill"></div></div>
+                    <span class="stat-num" id="amb-num">Ready</span>
+                </div>
+            </div>
+            <div id="fire-rows">
+                <div class="stat-line">
+                    <span class="stat-icon">:fire:</span>
+                    <div class="stat-track"><div class="stat-fill fire" id="fire-fill"></div></div>
+                    <span class="stat-num" id="fire-num">0</span>
+                </div>
+                <div class="stat-line">
+                    <span class="stat-icon">:firetruck:</span>
+                    <div class="stat-track"><div class="stat-fill amb" id="fe-fill"></div></div>
+                    <span class="stat-num" id="fe-num">Ready</span>
+                </div>
+            </div>
+        </div>
         <div id="selection-info"></div>
     </div>
 
@@ -407,6 +449,7 @@
             <button class="test-btn" id="t-next">:wave: Start next</button>
             <button class="test-btn" id="t-coins">:box: +100 supplies</button>
             <button class="test-btn" id="t-heal">:plus: Heal all</button>
+            <button class="test-btn" id="t-fire">:fire: Set a building alight</button>
             <button class="test-btn" id="t-walkers">:zombie: +12 walkers</button>
             <button class="test-btn" id="t-hounds">:dog: +3 hounds</button>
             <button class="test-btn" id="t-brutes">:skull: +3 brutes</button>
@@ -757,7 +800,7 @@ let game = {
     terrainCanvas:null, minimapTerrainCanvas:null,
     camera:{ x:0, y:0 },
     cameraUserLock:0, camGlide:1.4,
-    ambulance:null, ambulanceCooldown:0,
+    ambulance:null, ambulanceCooldown:0, autoAmbulance:true, fireEngine:null, fireCooldown:0, autoFireEngine:true,
     mouse:{ down:false, startX:0, startY:0, curX:0, curY:0, moved:false },
     lastTime:0,
     gameOver:false,
@@ -1144,6 +1187,7 @@ const ZONES = {
 };
 
 const ATLAS_TABLE = {"hospital":{"kind":"b","landmark":true,"zone":"res","wT":12,"hT":8,"src":"hospital","noflip":true,"x":0,"y":880,"w":192,"h":128},"school":{"kind":"b","landmark":true,"zone":"res","wT":10,"hT":7,"src":"school","noflip":true,"x":200,"y":880,"w":160,"h":112},"factory":{"kind":"b","landmark":true,"zone":"ind","wT":12,"hT":8,"src":"factory","noflip":true,"x":370,"y":880,"w":192,"h":128},"rb1_3":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb1","noflip":false,"x":740,"y":374,"w":48,"h":80},"rb1_3_v1":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb1","noflip":false,"x":790,"y":374,"w":48,"h":80},"rb1_4":{"kind":"b","zone":"biz","wT":4,"hT":7,"src":"rb1","noflip":false,"x":0,"y":146,"w":64,"h":112},"rb1_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":7,"src":"rb1","noflip":false,"x":66,"y":146,"w":64,"h":112},"rb2_4":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb2","noflip":false,"x":874,"y":472,"w":64,"h":64},"rb2_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb2","noflip":false,"x":940,"y":472,"w":64,"h":64},"rb2_5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb2","noflip":false,"x":840,"y":374,"w":80,"h":80},"rb2_5_v1":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb2","noflip":false,"x":922,"y":374,"w":80,"h":80},"rb3_3":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb3","noflip":true,"x":0,"y":472,"w":48,"h":80},"rb3_4":{"kind":"b","zone":"biz","wT":4,"hT":6,"src":"rb3","noflip":true,"x":180,"y":260,"w":64,"h":96},"rb4_4":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb4","noflip":false,"x":0,"y":554,"w":64,"h":64},"rb4_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb4","noflip":false,"x":66,"y":554,"w":64,"h":64},"rb4_5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb4","noflip":false,"x":50,"y":472,"w":80,"h":80},"rb4_5_v1":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb4","noflip":false,"x":132,"y":472,"w":80,"h":80},"rb5_8":{"kind":"b","zone":"biz","wT":8,"hT":5,"src":"rb5","noflip":false,"x":214,"y":472,"w":128,"h":80},"rb5_10":{"kind":"b","zone":"biz","wT":10,"hT":6,"src":"rb5","noflip":false,"x":246,"y":260,"w":160,"h":96},"rb6_10":{"kind":"b","zone":"biz","wT":10,"hT":6,"src":"rb6","noflip":false,"x":408,"y":260,"w":160,"h":96},"rb6_12":{"kind":"b","zone":"biz","wT":12,"hT":7,"src":"rb6","noflip":false,"x":132,"y":146,"w":192,"h":112},"rb7_3":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"rb7","noflip":false,"x":570,"y":260,"w":48,"h":96},"rb7_3_v1":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"rb7","noflip":false,"x":620,"y":260,"w":48,"h":96},"rb7_4":{"kind":"b","zone":"biz","wT":4,"hT":8,"src":"rb7","noflip":false,"x":328,"y":0,"w":64,"h":128},"rb7_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":8,"src":"rb7","noflip":false,"x":394,"y":0,"w":64,"h":128},"cb04_4":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"cb04","noflip":false,"x":344,"y":472,"w":64,"h":80},"cb04_5":{"kind":"b","zone":"biz","wT":5,"hT":6,"src":"cb04","noflip":false,"x":670,"y":260,"w":80,"h":96},"cb10_8":{"kind":"b","zone":"biz","wT":8,"hT":7,"src":"cb10","noflip":false,"x":326,"y":146,"w":128,"h":112},"cb10_10":{"kind":"b","zone":"biz","wT":10,"hT":8,"src":"cb10","noflip":false,"x":460,"y":0,"w":160,"h":128},"cb01_3":{"kind":"b","zone":"res","wT":3,"hT":7,"src":"cb01","noflip":false,"x":456,"y":146,"w":48,"h":112},"cb01_3_v1":{"kind":"b","zone":"res","wT":3,"hT":7,"src":"cb01","noflip":false,"x":506,"y":146,"w":48,"h":112},"cb01_4":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"cb01","noflip":false,"x":0,"y":0,"w":64,"h":144},"cb01_4_v1":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"cb01","noflip":false,"x":66,"y":0,"w":64,"h":144},"cb02_3":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"cb02","noflip":false,"x":410,"y":472,"w":48,"h":80},"cb02_3_v1":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"cb02","noflip":false,"x":460,"y":472,"w":48,"h":80},"cb02_4":{"kind":"b","zone":"res","wT":4,"hT":7,"src":"cb02","noflip":false,"x":556,"y":146,"w":64,"h":112},"cb02_4_v1":{"kind":"b","zone":"res","wT":4,"hT":7,"src":"cb02","noflip":false,"x":622,"y":146,"w":64,"h":112},"cb03_4":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb03","noflip":false,"x":510,"y":472,"w":64,"h":80},"cb03_4_v1":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb03","noflip":false,"x":576,"y":472,"w":64,"h":80},"cb03_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb03","noflip":false,"x":752,"y":260,"w":80,"h":96},"cb03_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb03","noflip":false,"x":834,"y":260,"w":80,"h":96},"cb03_6":{"kind":"b","zone":"res","wT":6,"hT":7,"src":"cb03","noflip":false,"x":688,"y":146,"w":96,"h":112},"cb03_6_v1":{"kind":"b","zone":"res","wT":6,"hT":7,"src":"cb03","noflip":false,"x":786,"y":146,"w":96,"h":112},"cb06_3":{"kind":"b","zone":"res","wT":3,"hT":4,"src":"cb06","noflip":false,"x":132,"y":554,"w":48,"h":64},"cb06_3_v1":{"kind":"b","zone":"res","wT":3,"hT":4,"src":"cb06","noflip":false,"x":182,"y":554,"w":48,"h":64},"cb06_4":{"kind":"b","zone":"res","wT":4,"hT":6,"src":"cb06","noflip":false,"x":916,"y":260,"w":64,"h":96},"cb06_4_v1":{"kind":"b","zone":"res","wT":4,"hT":6,"src":"cb06","noflip":false,"x":0,"y":374,"w":64,"h":96},"cb08_4":{"kind":"b","zone":"res","wT":4,"hT":4,"src":"cb08","noflip":false,"x":232,"y":554,"w":64,"h":64},"cb08_4_v1":{"kind":"b","zone":"res","wT":4,"hT":4,"src":"cb08","noflip":false,"x":298,"y":554,"w":64,"h":64},"cb08_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb08","noflip":false,"x":66,"y":374,"w":80,"h":96},"cb08_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb08","noflip":false,"x":148,"y":374,"w":80,"h":96},"cb09_4":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb09","noflip":false,"x":642,"y":472,"w":64,"h":80},"cb09_4_v1":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb09","noflip":false,"x":708,"y":472,"w":64,"h":80},"cb09_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb09","noflip":false,"x":230,"y":374,"w":80,"h":96},"cb09_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb09","noflip":false,"x":312,"y":374,"w":80,"h":96},"cb05_3":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"cb05","noflip":false,"x":774,"y":472,"w":48,"h":80},"cb05_3_v1":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"cb05","noflip":false,"x":824,"y":472,"w":48,"h":80},"cb05_4":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb05","noflip":false,"x":394,"y":374,"w":64,"h":96},"cb05_4_v1":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb05","noflip":false,"x":460,"y":374,"w":64,"h":96},"cb05_5":{"kind":"b","zone":"ind","wT":5,"hT":8,"src":"cb05","noflip":false,"x":622,"y":0,"w":80,"h":128},"cb05_5_v1":{"kind":"b","zone":"ind","wT":5,"hT":8,"src":"cb05","noflip":false,"x":704,"y":0,"w":80,"h":128},"cb05_6":{"kind":"b","zone":"ind","wT":6,"hT":9,"src":"cb05","noflip":false,"x":132,"y":0,"w":96,"h":144},"cb05_6_v1":{"kind":"b","zone":"ind","wT":6,"hT":9,"src":"cb05","noflip":false,"x":230,"y":0,"w":96,"h":144},"cb07_3":{"kind":"b","zone":"ind","wT":3,"hT":4,"src":"cb07","noflip":false,"x":364,"y":554,"w":48,"h":64},"cb07_3_v1":{"kind":"b","zone":"ind","wT":3,"hT":4,"src":"cb07","noflip":false,"x":414,"y":554,"w":48,"h":64},"cb07_4":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb07","noflip":false,"x":526,"y":374,"w":64,"h":96},"cb07_4_v1":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb07","noflip":false,"x":592,"y":374,"w":64,"h":96},"cb07_5":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"cb07","noflip":false,"x":884,"y":146,"w":80,"h":112},"cb07_5_v1":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"cb07","noflip":false,"x":0,"y":260,"w":80,"h":112},"cb07_6":{"kind":"b","zone":"ind","wT":6,"hT":8,"src":"cb07","noflip":false,"x":786,"y":0,"w":96,"h":128},"cb07_6_v1":{"kind":"b","zone":"ind","wT":6,"hT":8,"src":"cb07","noflip":false,"x":884,"y":0,"w":96,"h":128},"cb08i_5":{"kind":"b","zone":"ind","wT":5,"hT":6,"src":"cb08i","noflip":false,"x":658,"y":374,"w":80,"h":96},"cb08i_6":{"kind":"b","zone":"ind","wT":6,"hT":7,"src":"cb08i","noflip":false,"x":82,"y":260,"w":96,"h":112}};
+Object.assign(ATLAS_TABLE, {"z_firestation":{"kind":"b","zone":"biz","zones":["biz","res","ind"],"noEdge":true,"wT":8,"hT":7,"src":"z_firestation","noflip":true,"x":0,"y":0,"w":128,"h":112,"file":"zfire","min":1,"max":1,"boost":1}});   // the (ruined) fire station: assets/map/buildings/firestation_ruined.png
 const STATION_ATLAS = { x:692, y:640, w:192, h:144 };
 
 // Test mode is switched on in the main game's Settings (or with the button on this game's menu).
@@ -1176,6 +1220,8 @@ const ASSET_PATHS = {
     zombie_sheet: 'assets/zombie/units/zombie_sheet.png',
     hound_sheet: 'assets/zombie/units/zombie_hound_sheet.png',
     amb_sheet: 'assets/zombie/vehicles/ambulance_sheet.png',
+    fe_sheet: 'assets/zombie/vehicles/fire_engine_sheet.png',
+    zfire: 'assets/map/buildings/firestation_ruined.png',
     wc_sheet: 'assets/zombie/vehicles/water_cannon_sheet.png',
     wc_turret: 'assets/zombie/vehicles/water_cannon_turret.png',
     response_van_sheet: 'assets/zombie/vehicles/response_van_sheet.png',
@@ -1357,19 +1403,26 @@ function placeSceneryBuildings(){
     landmarks.sort((a,b) => b.c.wT*b.c.hT - a.c.wT*a.c.hT);
     for (const L of landmarks){
         for (let copy = 0; copy < L.c.min; copy++){
-            const c = L.c, spots = [];
-            for (let y = H-1; y >= c.hT-1; y--){
-                for (let x = 0; x + c.wT <= W; x++){
-                    const z = zoneAt(x);
-                    if (z !== L.zn || zoneAt(x + c.wT - 1) !== z) continue;
-                    let ok = true, anchored = 0;
-                    for (let i = 0; i < c.wT && ok; i++){
-                        const bk = below(x+i, y);
-                        if (bk === 3 || bk === 4) anchored++;
-                        for (let j = 0; j < c.hT; j++) if (cityKind[(y-j)*W + x+i] !== 0){ ok = false; break; }
+            const c = L.c;
+            const zoneList = [L.zn, ...((ATLAS_TABLE[c.id] && ATLAS_TABLE[c.id].zones) || []).filter(zz => zz !== L.zn)];   // a required building may use another zone if its own is full
+            let spots = [];
+            for (const zAllowed of zoneList){
+                spots = [];
+                for (let y = H-1; y >= c.hT-1; y--){
+                    if (y + 1 >= H && ATLAS_TABLE[c.id] && ATLAS_TABLE[c.id].noEdge) continue;      // needs a real road in front of its doors
+                    for (let x = 0; x + c.wT <= W; x++){
+                        const z = zoneAt(x);
+                        if (z !== zAllowed || zoneAt(x + c.wT - 1) !== z) continue;
+                        let ok = true, anchored = 0;
+                        for (let i = 0; i < c.wT && ok; i++){
+                            const bk = below(x+i, y);
+                            if (bk === 3 || bk === 4) anchored++;
+                            for (let j = 0; j < c.hT; j++) if (cityKind[(y-j)*W + x+i] !== 0){ ok = false; break; }
+                        }
+                        if (ok && anchored >= Math.ceil(c.wT/2)) spots.push({ x, y, z, anchored: anchored/c.wT });
                     }
-                    if (ok && anchored >= Math.ceil(c.wT/2)) spots.push({ x, y, z, anchored: anchored/c.wT });
                 }
+                if (spots.length) break;
             }
             if (!spots.length) continue;
             const bestA = Math.max(...spots.map(sp => sp.anchored));
@@ -1765,7 +1818,7 @@ function drawLaneMarkings(t){
 }
 function drawBuildingImg(t, b, px, py, alpha){
     const w = b.wT*TILE, h = b.hT*TILE;
-    const a = ATLAS_TABLE[b.key], img = assets['city_atlas'];
+    const a = ATLAS_TABLE[b.key], img = assets[(a && a.file) || 'city_atlas'];
     const fade = alpha !== undefined && alpha !== 1;
     if (fade){ t.save(); t.globalAlpha = alpha; }
     if (img && a){
@@ -2224,6 +2277,7 @@ class Officer {
                 // (the >40s case is only a safety net so nobody is ever lost on the way)
                 if (!atStation){ this.x = this.baseX + (Math.random()-0.5)*TILE*2; this.y = this.baseY + (Math.random()-0.5)*TILE*2; }
                 this.state = 'healing';
+                this.healHp0 = this.hp;
                 this.healSpot = null;
                 this.shieldUp = true; this.isMoving = false;
                 this.retreatRoute = null; this.noTeleport = false;
@@ -2419,13 +2473,14 @@ class Officer {
             ctx.fillStyle = '#ff8a5c'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
             drawIcon(ctx, 'bolt', sx, sy - 32, 11);
         } else if (this.state === 'retreating'){
-            ctx.fillStyle = '#ff4444';
-            ctx.font = '8px monospace'; ctx.textAlign = 'center';
-            ctx.fillText('!', sx, sy - 32);
+            drawMedCross(ctx, sx, sy - 33, 4, (Math.floor((game.lastTime || 0) / 250) % 2) === 0);      // blinking: walking back to the station
         } else if (this.state === 'healing'){
-            ctx.fillStyle = this.waitingForSupplies ? '#ffaa00' : '#6be08a';
-            ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
-            { if (this.waitingForSupplies) drawIcon(ctx, 'box', sx, sy - 36, 11); else ctx.fillText('+', sx, sy - 32); }
+            const h0 = this.healHp0 || 0, f = Math.max(0, Math.min(1, (this.hp - h0) / Math.max(1, this.maxHp - h0)));
+            ctx.fillStyle = 'rgba(8,12,20,0.85)'; ctx.fillRect(sx - 8, sy - 35, 22, 5);
+            ctx.fillStyle = this.waitingForSupplies ? '#ffaa00' : '#6be08a'; ctx.fillRect(sx - 7, sy - 34, 20 * f, 3);   // treatment progress
+            if (this.waitingForSupplies) drawIcon(ctx, 'box', sx - 13, sy - 33, 9); else drawMedCross(ctx, sx - 13, sy - 33, 3, true);
+        } else if (this.state === 'active' && this.hp <= this.maxHp * HEAL_FLAG){
+            drawMedCross(ctx, sx, sy - 33, 3, true);                                                    // in the healing queue, waiting for the ambulance
         }
     }
 }
@@ -3755,6 +3810,405 @@ function vehicleMove(u, gx, gy, dt, speed){
     u.x += dx/dd*step; u.y += dy/dd*step;
     u.dir = { x: dx/dd, y: dy/dd };
 }
+// ---- Healing queue: anyone at or under HEAL_FLAG of their health is "in the queue" (red cross over their head).  Badly hurt officers walk back to the
+// station and are treated there (progress bar, costs supplies); the ambulance treats the rest in the field for free and goes out by itself.
+const HEAL_FLAG = 0.6;
+const AMB_AUTO_MIN_WAITING = 2;
+function healQueueStats(){
+    let waiting = 0, route = 0, ward = 0, stalled = 0, hp = 0, max = 0, worst = 1;
+    for (const o of game.officers){
+        if (!o.alive || o.isAllOut) continue;
+        if (o.state === 'retreating') route++;
+        else if (o.state === 'healing'){ ward++; if (o.waitingForSupplies) stalled++; }
+        else if (o.state === 'active' && o.hp <= o.maxHp * HEAL_FLAG){ waiting++; worst = Math.min(worst, o.hp / o.maxHp); }
+        else continue;
+        hp += o.hp; max += o.maxHp;
+    }
+    for (const a of game.grabbers) if (a.alive && a.hp <= a.maxHp * HEAL_FLAG){ waiting++; hp += a.hp; max += a.maxHp; worst = Math.min(worst, a.hp / a.maxHp); }
+    return { waiting, route, ward, stalled, total: waiting + route + ward, pct: max ? hp / max : 1, worst };
+}
+function drawMedCross(ctx, x, y, s, on){
+    if (!on) return;
+    x = Math.round(x); y = Math.round(y);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x - s - 1, y - 2, 2 * s + 2, 4); ctx.fillRect(x - 2, y - s - 1, 4, 2 * s + 2);
+    ctx.fillStyle = '#e23b3b'; ctx.fillRect(x - s, y - 1, 2 * s, 2); ctx.fillRect(x - 1, y - s, 2, 2 * s);
+}
+function updateHealHud(dt){
+    game._healHudT = (game._healHudT || 0) - dt;
+    if (game._healHudT > 0) return;
+    game._healHudT = 0.25;
+    const panel = document.getElementById('heal-panel');
+    if (!panel) return;
+    const $ = id => document.getElementById(id);
+    const st = healQueueStats();
+    const amb = game.ambulance && game.ambulance.alive ? game.ambulance : null;
+    const showHeal = st.total > 0 || !!amb;
+    $('heal-rows').classList.toggle('show', showHeal);
+    if (showHeal){
+        $('heal-fill').style.width = Math.round(st.pct * 100) + '%';
+        $('heal-fill').className = 'stat-fill heal' + (st.pct < 0.35 ? ' crit' : st.pct < 0.6 ? ' low' : '');
+        $('heal-num').textContent = st.total;
+        const counts = ':bandage: ' + st.waiting + '  :run: ' + st.route + '  :station: ' + st.ward + (st.stalled ? '  :box:!' : '');
+        if (panel._counts !== counts){ panel._counts = counts; $('heal-counts').textContent = counts; }
+        let fill = 100, label = 'Ready', wait = false;
+        if (amb){
+            if (amb.state === 'treating'){ fill = Math.round((1 - amb.timer / AMB_STAY) * 100); label = fill + '%'; }
+            else if (amb.state === 'responding'){ fill = 35; label = 'Out'; }
+            else if (amb.state === 'returning'){ fill = 100; label = 'Back'; wait = true; }
+            else { fill = 100; label = 'Bay'; wait = true; }
+        } else if ((game.ambulanceCooldown || 0) > 0){ fill = Math.round((1 - game.ambulanceCooldown / AMB_COOLDOWN) * 100); label = Math.ceil(game.ambulanceCooldown) + 's'; wait = true; }
+        $('amb-fill').style.width = fill + '%';
+        $('amb-fill').className = 'stat-fill amb' + (wait ? ' wait' : '');
+        if (panel._amb !== label){ panel._amb = label; $('amb-num').textContent = label; }
+    }
+    if (typeof updateFireHud === 'function') updateFireHud(panel, showHeal);
+    else panel.classList.toggle('show', showHeal);
+}
+// ========== BUILDING FIRES + FIRE ENGINE ==========
+// A battered building (under FIRE_IGNITE_HP of its health) can catch fire when it is hit, and petrol bombs can light one.  A burning building
+// grows hotter, loses health, and can spread to its neighbours.  The fire engine leaves the fire station on its own, parks near the fire
+// and sprays it out.  Left alone a fire burns itself out after FIRE_LIFE seconds, but by then the building is badly damaged.
+const FIRE_IGNITE_HP = 0.72, FIRE_GROW = 0.022, FIRE_BURN_DMG = 0.0065, FIRE_SPREAD_GAP = TILE * 3;
+const FIRE_LIFE_MIN = 70, FIRE_LIFE_MAX = 110;
+const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 100, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
+const FE_CELL = 140, FE_SCALE = (TILE * 3.6) / 103;
+function rectDist(px, py, b) {
+    const x = b.x0 * TILE, y = b.y0 * TILE, w = b.wT * TILE, h = b.hT * TILE;
+    return Math.hypot(Math.max(x - px, 0, px - (x + w)), Math.max(y - py, 0, py - (y + h)));
+}
+function buildingGap(a, b) {
+    const dx = Math.max(a.x0 - (b.x0 + b.wT), b.x0 - (a.x0 + a.wT), 0) * TILE;
+    const dy = Math.max(a.y0 - (b.y0 + b.hT), b.y0 - (a.y0 + a.hT), 0) * TILE;
+    return Math.hypot(dx, dy);
+}
+function igniteBuilding(b, strength, quiet) {
+    if (!b || !b.alive || b.maxHp <= 1 || b.fire > 0 || (b.wet || 0) > 0 || /park|play|garden/.test(b.key)) return false;      // parks and playgrounds don't burn
+    b.fire = strength || 0.12;
+    b.fireLife = FIRE_LIFE_MIN + Math.random() * (FIRE_LIFE_MAX - FIRE_LIFE_MIN);
+    b.fireSpreadT = 5 + Math.random() * 4;
+    b.smoulder = 0;
+    if (game.waveStats) game.waveStats.firesStarted = (game.waveStats.firesStarted || 0) + 1;
+    const now = game.lastTime || 0;
+    if (!quiet && now - (game._fireAlertT || -1e9) > 9000) {
+        game._fireAlertT = now;
+        if (window.CordonAudio && CordonAudio.siren && zRadio().sound) CordonAudio.siren(2.4, 0.8);
+        pushMsg({ text: ':fire: Building on fire!', cls: 'alert', ttl: 3600, key: 'fire' });
+    }
+    return true;
+}
+function hoseBuilding(b, amt) {
+    b.wet = 16; b.sprayed = 0.4;
+    b.fire = Math.max(0, b.fire - amt);
+    if (b.fire <= 0) {
+        b.fire = 0; b.smoulder = 7;
+        pushMsg({ text: ':fire: Fire out.', cls: 'good', ttl: 2600, key: 'fireout' });
+    }
+}
+function burningCount() { let n = 0; for (const b of sceneryBuildings) if (b.alive && b.fire > 0) n++; return n; }
+function updateBuildingFires(dt) {
+    for (const b of sceneryBuildings) {
+        if ((b.wet || 0) > 0) b.wet -= dt;
+        if ((b.sprayed || 0) > 0) b.sprayed -= dt;
+        if ((b.smoulder || 0) > 0) b.smoulder -= dt;
+        if (!(b.fire > 0)) continue;
+        if (!b.alive) { b.fire = 0; continue; }
+        b.fire = Math.min(1, b.fire + FIRE_GROW * dt);
+        b.hp -= b.maxHp * FIRE_BURN_DMG * b.fire * dt;                    // burning slowly eats the building
+        if (b.hp <= 0) { wreckBuilding(b, true); continue; }
+        b.fireSpreadT -= dt;
+        if (b.fireSpreadT <= 0) {
+            b.fireSpreadT = 6 + Math.random() * 4;
+            if (b.fire > 0.3) {
+                for (const o of sceneryBuildings) {
+                    if (o === b || !o.alive || o.fire > 0 || o.maxHp <= 1 || (o.wet || 0) > 0) continue;
+                    if (buildingGap(b, o) > FIRE_SPREAD_GAP) continue;
+                    if (Math.random() < 0.1 * b.fire && igniteBuilding(o, 0.1, true)) {
+                        const now = game.lastTime || 0;
+                        if (now - (game._fireSpreadMsgT || -1e9) > 12000) { game._fireSpreadMsgT = now; pushMsg({ text: ':fire: The fire is spreading!', cls: 'alert', ttl: 3000, key: 'firespread' }); }
+                    }
+                }
+            }
+        }
+        b.fireLife -= dt;
+        if (b.fireLife <= 0) { b.fire = 0; b.smoulder = 8; }                // an unattended fire eventually burns itself out
+    }
+}
+function fireHome() {
+    const b = sceneryBuildings.find(q => q.key === 'z_firestation');
+    if (b) {                                                           // the engine waits on the road outside the fire station's doors
+        const bx = Math.floor(b.x0 + b.wT / 2);
+        let ty = b.y0 + b.hT;
+        while (ty < MAP_H && map[ty][bx] !== TILE_ROAD) ty++;
+        if (ty < MAP_H) return { x: (bx + 0.5) * TILE, y: (ty + 1.2) * TILE, station: true };
+    }
+    return { x: (BASE_TILE_X - 3) * TILE, y: (BASE_TILE_Y + 2.2) * TILE, station: false };
+}
+class FireEngineVehicle {
+    constructor() {
+        const home = fireHome();
+        this.x = home.x; this.y = home.y;
+        this.dir = { x: 1, y: 0 }; this.angle = 0;
+        this.alive = true; this.state = 'responding'; this.idle = 0; this.pickT = 0;
+        this.target = null; this.water = FE_TANK; this.lightPhase = Math.random() * 10;
+        this.moving = false; this._stall = 0; this.aim = 0; this.spraying = false;
+    }
+    pickTarget() {
+        let best = null, bestS = -1e9;
+        for (const b of sceneryBuildings) {
+            if (!b.alive || !(b.fire > 0)) continue;
+            const s = b.fire * 100 - rectDist(this.x, this.y, b) * 0.06 + (b === this.target ? 20 : 0);
+            if (s > bestS) { bestS = s; best = b; }
+        }
+        return best;
+    }
+    goalFor(b) {
+        if (b.frontX !== undefined) return { x: b.frontX, y: b.frontY };
+        const n = nearestRoadNode(b.tx * TILE, b.ty * TILE);
+        return n ? { x: n.x * TILE, y: n.y * TILE } : { x: b.tx * TILE, y: b.ty * TILE };
+    }
+    update(dt) {
+        if (!this.alive) return;
+        this.lightPhase += dt;
+        const px = this.x, py = this.y;
+        const home = fireHome();
+        this.spraying = false;
+        if (this.state === 'responding' || this.state === 'spraying') {
+            this.pickT -= dt;
+            if (this.pickT <= 0 || !this.target || !(this.target.fire > 0) || !this.target.alive) { this.pickT = 0.8; this.target = this.pickTarget(); }
+        }
+        if (this.state === 'responding') {
+            if (!this.target) {
+                this.idle += dt;
+                if (this.idle > 2.5) this.state = 'returning';
+            } else {
+                this.idle = 0;
+                const g = this.goalFor(this.target);
+                vehicleMove(this, g.x, g.y, dt, FE_SPEED);
+                const d = rectDist(this.x, this.y, this.target);
+                this._stall = this.moving ? 0 : this._stall + dt;
+                if (d < FE_RANGE * 0.55 || (d < FE_RANGE * 0.9 && (this._stall > 1 || Math.hypot(g.x - this.x, g.y - this.y) < TILE * 1.5))) { this.state = 'spraying'; this._stall = 0; }
+            }
+        } else if (this.state === 'spraying') {
+            const t = this.target;
+            if (!t || !(t.fire > 0) || !t.alive) { this.state = 'responding'; this.idle = 0; this.target = null; }
+            else if (rectDist(this.x, this.y, t) > FE_RANGE * 1.2) this.state = 'responding';
+            else {
+                this.spraying = true;
+                this.water -= FE_USE * dt;
+                hoseBuilding(t, FE_KNOCK * dt);
+                for (const o of sceneryBuildings) {                       // soak the neighbours so the fire can't jump to them
+                    if (o !== t && o.alive && buildingGap(t, o) <= FIRE_SPREAD_GAP) o.wet = Math.max(o.wet || 0, 8);
+                }
+                if (this.water <= 0) { this.water = 0; this.state = 'returning'; pushMsg({ text: ':firetruck: Fire engine out of water.', cls: 'alert', ttl: 2600, key: 'fewater' }); }
+            }
+        } else if (this.state === 'returning') {
+            vehicleMove(this, home.x, home.y, dt, FE_SPEED);
+            const dh = Math.hypot(home.x - this.x, home.y - this.y);
+            this._stall = this.moving ? 0 : this._stall + dt;
+            if (dh < TILE * 2.5 || (this._stall > 1.2 && dh < TILE * 6)) {
+                this.alive = false; game.fireCooldown = FE_COOLDOWN;
+                showToast(home.station ? ':firetruck: Fire engine back at the fire station.' : ':firetruck: Fire engine back at the station.'); renderOptionsPanel();
+            }
+        }
+        this.moving = Math.hypot(this.x - px, this.y - py) > 0.05;
+        if (this.moving) {
+            const want = Math.atan2(this.dir.y, this.dir.x);
+            let diff = want - this.angle; while (diff > Math.PI) diff -= 2 * Math.PI; while (diff < -Math.PI) diff += 2 * Math.PI;
+            this.angle += diff * Math.min(1, dt * 8);
+        }
+    }
+    draw(ctx) {
+        if (!this.alive) return;
+        const sx = this.x - game.camera.x, sy = this.y - game.camera.y;
+        if (sx < -140 || sy < -140 || sx > game.width + 140 || sy > game.height + 140) return;
+        const sheet = assets['fe_sheet'];
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath(); ctx.ellipse(sx, sy + 7, TILE * 1.6, TILE * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+        if (sheet) {
+            let deg = (this.angle * 180 / Math.PI) % 360; if (deg < 0) deg += 360;
+            const fi = Math.round(deg / 7.5) % 48, col = fi % 7, row = (fi / 7) | 0;
+            const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(sheet, col * FE_CELL, row * FE_CELL, FE_CELL, FE_CELL, sx - FE_CELL / 2 * FE_SCALE, sy - FE_CELL / 2 * FE_SCALE, FE_CELL * FE_SCALE, FE_CELL * FE_SCALE);
+            ctx.imageSmoothingEnabled = smooth;
+        }
+        // roof monitor (the water gun): turns to face the fire
+        const nzx = sx, nzy = sy - 7;
+        let ax = nzx + Math.cos(this.angle) * 14, ay = nzy + Math.sin(this.angle) * 14, hasAim = false;
+        const t = this.target;
+        if (t && this.state === 'spraying') {
+            const bx = Math.max(t.x0 * TILE, Math.min(this.x, (t.x0 + t.wT) * TILE)), by = Math.max(t.y0 * TILE, Math.min(this.y, (t.y0 + t.hT) * TILE));
+            const ix = bx + (t.x0 * TILE + t.wT * TILE / 2 - bx) * 0.25, iy = by + (t.y0 * TILE + t.hT * TILE / 2 - by) * 0.25;
+            ax = ix - game.camera.x; ay = iy - game.camera.y; hasAim = true;
+        }
+        const ang = Math.atan2(ay - nzy, ax - nzx);
+        ctx.fillStyle = '#4a4f5c'; ctx.beginPath(); ctx.arc(nzx, nzy, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#c9ced9'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(nzx, nzy); ctx.lineTo(nzx + Math.cos(ang) * 7, nzy + Math.sin(ang) * 7); ctx.stroke();
+        if (this.spraying && hasAim) {
+            const tt = (game.lastTime || 0) / 1000;
+            const sx0 = nzx + Math.cos(ang) * 7, sy0 = nzy + Math.sin(ang) * 7;
+            const len = Math.hypot(ax - sx0, ay - sy0);
+            const mx = (sx0 + ax) / 2, my = (sy0 + ay) / 2 - Math.min(16, len * 0.18);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(190,225,255,0.5)'; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.quadraticCurveTo(mx, my, ax, ay); ctx.stroke();
+            for (let i = 0; i < 18; i++) {
+                const u = (tt * 2.6 + i / 18) % 1;
+                const qx = (1 - u) * (1 - u) * sx0 + 2 * (1 - u) * u * mx + u * u * ax;
+                const qy = (1 - u) * (1 - u) * sy0 + 2 * (1 - u) * u * my + u * u * ay;
+                ctx.fillStyle = 'rgba(235,247,255,' + (0.55 + 0.4 * (1 - u)).toFixed(2) + ')';
+                ctx.beginPath(); ctx.arc(qx, qy, 1.1 + 1.3 * (1 - u), 0, Math.PI * 2); ctx.fill();
+            }
+            for (let i = 0; i < 7; i++) {                                    // splash where it lands
+                const a = tt * 7 + i * 0.9, r = 3 + 5 * ((tt * 3 + i * 0.37) % 1);
+                ctx.fillStyle = 'rgba(225,242,255,' + (0.5 * (1 - (r - 3) / 5)).toFixed(2) + ')';
+                ctx.beginPath(); ctx.arc(ax + Math.cos(a) * r, ay + Math.sin(a) * r * 0.7, 1.6, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
+        }
+        // blue beacons
+        const flash = Math.sin(this.lightPhase * 11) > 0;
+        const fx = Math.cos(this.angle), fy = Math.sin(this.angle), qx = -fy, qy = fx;
+        const lx = sx + fx * TILE * 0.55 + qx * (flash ? 1 : -1) * 4, ly = sy - 5 + fy * TILE * 0.55 + qy * (flash ? 1 : -1) * 4;
+        const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TILE * 1.4);
+        g.addColorStop(0, 'rgba(140,195,255,0.95)'); g.addColorStop(0.35, 'rgba(40,110,255,0.45)'); g.addColorStop(1, 'rgba(0,60,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(lx - TILE * 1.4, ly - TILE * 1.4, TILE * 2.8, TILE * 2.8);
+        // water tank bar
+        if (this.state === 'spraying' || this.water < FE_TANK) {
+            const f = Math.max(0, Math.min(1, this.water / FE_TANK));
+            ctx.fillStyle = 'rgba(8,12,20,0.88)'; ctx.fillRect(sx - 20, sy - 40, 40, 7);
+            ctx.fillStyle = '#58b4ff'; ctx.fillRect(sx - 19, sy - 39, 38 * f, 5);
+            drawIcon(ctx, 'fire', sx - 28, sy - 37, 9);
+        }
+    }
+}
+function deployFireEngine(auto) {
+    auto = auto === true;
+    if (game.fireEngine && game.fireEngine.alive) { if (!auto) showToast(':firetruck: The fire engine is already out.'); return; }
+    if ((game.fireCooldown || 0) > 0) { if (!auto) showToast(':firetruck: Refilling — ' + Math.ceil(game.fireCooldown) + 's.'); return; }
+    if (!sceneryBuildings.some(b => b.alive && b.fire > 0)) { if (!auto) showToast(':firetruck: No fires right now.'); return; }
+    game.fireEngine = new FireEngineVehicle();
+    showToast(auto ? ':firetruck: Fire engine on its way.' : ':firetruck: Fire engine dispatched.');
+    renderOptionsPanel();
+}
+function updateFireEngine(dt) {
+    updateBuildingFires(dt);
+    if (game.waveState === 'active' && !game.gameOver && (game.waveNumber || 1) >= 2) {      // the chaos of a wave can set a building alight
+        game._chaosT = (game._chaosT === undefined ? 30 : game._chaosT) - dt;
+        if (game._chaosT <= 0) { game._chaosT = Math.max(28, 80 - (game.waveNumber || 1) * 4) + Math.random() * 30; chaosFire(); }
+    }
+    if (game.fireCooldown > 0) {
+        game.fireCooldown = Math.max(0, game.fireCooldown - dt);
+        game._fePanel = (game._fePanel || 0) + dt;
+        if (game.selectedSyndicate === STATION_INDEX && game._fePanel > 1) { game._fePanel = 0; renderOptionsPanel(); }
+    }
+    if (game.fireEngine && game.fireEngine.alive) game.fireEngine.update(dt);
+    game._autoFeT = (game._autoFeT || 0) + dt;
+    if (game.autoFireEngine !== false && game._autoFeT > 1 && !(game.fireEngine && game.fireEngine.alive) && !((game.fireCooldown || 0) > 0) ) {
+        game._autoFeT = 0;
+        if (sceneryBuildings.some(b => b.alive && b.fire >= FE_AUTO_MIN)) deployFireEngine(true);     // auto-deploy once a fire has taken hold
+    }
+}
+function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function flameShape(ctx, cx, by, fw, fh, sway, col) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(cx - fw / 2, by);
+    ctx.quadraticCurveTo(cx - fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + sway, by - fh);
+    ctx.quadraticCurveTo(cx + fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + fw / 2, by);
+    ctx.closePath(); ctx.fill();
+}
+function drawBuildingFires(ctx) {
+    const t = (game.lastTime || 0) / 1000;
+    for (const b of sceneryBuildings) {
+        const burning = b.fire > 0 && b.alive, smouldering = (b.smoulder || 0) > 0 && b.alive;
+        if (!burning && !smouldering) continue;
+        const x = b.x0 * TILE - game.camera.x, y = b.y0 * TILE - game.camera.y, w = b.wT * TILE, h = b.hT * TILE;
+        if (x > game.width + 40 || y > game.height + 40 || x + w < -40 || y + h < -70) continue;
+        const I = burning ? b.fire : 0.12;
+        const seed = b.x0 * 13.7 + b.y0 * 7.1;
+        ctx.save();
+        if (burning) {
+            const glow = ctx.createRadialGradient(x + w / 2, y + h * 0.45, 0, x + w / 2, y + h * 0.45, Math.max(w, h) * 0.75);
+            glow.addColorStop(0, 'rgba(255,150,40,' + (0.30 * I).toFixed(2) + ')'); glow.addColorStop(1, 'rgba(255,90,10,0)');
+            ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = glow;
+            ctx.fillRect(x - w * 0.4, y - h * 0.5, w * 1.8, h * 2);
+            ctx.globalCompositeOperation = 'source-over';
+            const n = Math.min(26, Math.max(3, Math.round((w / 7) * (0.35 + 0.65 * I))));
+            for (let i = 0; i < n; i++) {
+                const fx = x + 4 + hash01(seed + i * 3.1) * (w - 8);
+                const by = y + h * (0.22 + 0.5 * hash01(seed + i * 7.7));
+                const fl = 0.75 + 0.25 * Math.sin(t * 9 + i * 1.7);
+                const fh = (7 + 17 * I) * (0.65 + 0.35 * hash01(seed + i * 5.3)) * fl;
+                const fw = 6 + 5 * I;
+                const sway = Math.sin(t * 7 + i * 2.1) * fw * 0.28;
+                flameShape(ctx, fx, by, fw, fh, sway, 'rgba(226,64,14,0.92)');
+                flameShape(ctx, fx, by, fw * 0.66, fh * 0.74, sway * 0.8, 'rgba(255,152,28,0.95)');
+                flameShape(ctx, fx, by, fw * 0.34, fh * 0.46, sway * 0.6, 'rgba(255,232,120,0.95)');
+            }
+        }
+        for (let k = 0; k < 3; k++) {                                          // smoke drifting up and to the right
+            const sx0 = x + w * (0.22 + 0.28 * k);
+            for (let j = 0; j < 6; j++) {
+                const u = (t * 0.32 + j / 6 + k * 0.31) % 1;
+                const py = y + h * 0.25 - u * (h * 0.9 + 14), px = sx0 + Math.sin(u * 6 + k) * 6 + u * 14;
+                ctx.fillStyle = 'rgba(48,48,54,' + (0.34 * (1 - u) * (burning ? 0.5 + 0.5 * I : 0.5)).toFixed(3) + ')';
+                ctx.beginPath(); ctx.arc(px, py, 4 + u * 10, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        if ((b.sprayed || 0) > 0) {                                           // steam where the hose hits
+            for (let i = 0; i < 8; i++) {
+                const u = (t * 0.9 + i / 8) % 1;
+                ctx.fillStyle = 'rgba(240,245,250,' + (0.4 * (1 - u)).toFixed(3) + ')';
+                ctx.beginPath(); ctx.arc(x + w * (0.2 + 0.6 * hash01(seed + i)), y + h * 0.35 - u * 22, 3 + u * 7, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+}
+
+// Zombie-side extras: a building that burns down turns to rubble; fires also start from the chaos of the waves; HUD rows for the panel.
+function wreckBuilding(b, byFire){
+    b.hp = 0; b.alive = false; b.fire = 0; b.smoulder = 0;
+    showToast(':fire: A building has burnt down.');
+    composeTerrain();                                  // the scenery layer redraws it as rubble
+}
+function chaosFire(){
+    const pts = game.officers.filter(o => o.alive && !o.isAllOut);
+    if (!pts.length) return;
+    const c = pts[Math.floor(Math.random() * pts.length)];
+    const cands = sceneryBuildings.filter(b => {
+        if (!b.alive || b.maxHp <= 1 || b.fire > 0 || /park|play|garden/.test(b.key)) return false;
+        const d = Math.hypot(b.tx * TILE - c.x, b.ty * TILE - c.y);
+        return d > TILE * 3 && d < TILE * 14;
+    });
+    if (!cands.length) return;
+    const b = cands[Math.floor(Math.random() * cands.length)];
+    b.hp = Math.min(b.hp, b.maxHp * 0.65);
+    igniteBuilding(b, 0.25);
+}
+function updateFireHud(panel, showHeal){
+    const $ = id => document.getElementById(id);
+    let burning = 0, heat = 0;
+    for (const b of sceneryBuildings) if (b.alive && b.fire > 0){ burning++; heat += b.fire; }
+    const fe = game.fireEngine && game.fireEngine.alive ? game.fireEngine : null;
+    const showFire = burning > 0 || !!fe;
+    $('fire-rows').classList.toggle('show', showFire);
+    if (showFire){
+        $('fire-fill').style.width = Math.round(burning ? (heat / burning) * 100 : 0) + '%';
+        $('fire-num').textContent = burning;
+        let fill = 100, label = 'Ready', wait = false;
+        if (fe){
+            if (fe.state === 'spraying'){ fill = Math.round(fe.water / FE_TANK * 100); label = fill + '%'; }
+            else if (fe.state === 'responding'){ fill = 35; label = 'Out'; }
+            else { fill = 100; label = 'Back'; wait = true; }
+        } else if ((game.fireCooldown || 0) > 0){ fill = Math.round((1 - game.fireCooldown / FE_COOLDOWN) * 100); label = Math.ceil(game.fireCooldown) + 's'; wait = true; }
+        $('fe-fill').style.width = fill + '%';
+        $('fe-fill').className = 'stat-fill amb' + (wait ? ' wait' : '');
+        if (panel._fe !== label){ panel._fe = label; $('fe-num').textContent = label; }
+    }
+    panel.classList.toggle('show', showHeal || showFire);
+}
 class AmbulanceVehicle {
     constructor(){
         this.x = (BASE_TILE_X - 3)*TILE; this.y = (BASE_TILE_Y + 1.2)*TILE;
@@ -3765,13 +4219,13 @@ class AmbulanceVehicle {
     }
     missing(idx){
         let m = 0;
-        for (const o of game.officers) if (o.alive && !o.isAllOut && o.syndicateIndex === idx) m += Math.max(0, o.maxHp - o.hp);
-        for (const a of game.grabbers) if (a.alive && a.syndicateIndex === idx) m += Math.max(0, a.maxHp - a.hp);
+        for (const o of game.officers) if (o.alive && !o.isAllOut && hostOf(o.syndicateIndex) === idx) m += Math.max(0, o.maxHp - o.hp);
+        for (const a of game.grabbers) if (a.alive && hostOf(a.syndicateIndex) === idx) m += Math.max(0, a.maxHp - a.hp);
         return m;
     }
     centre(idx){
         let cx = 0, cy = 0, n = 0;
-        for (const o of game.officers) if (o.alive && !o.isAllOut && o.syndicateIndex === idx){ cx += o.x; cy += o.y; n++; }
+        for (const o of game.officers) if (o.alive && !o.isAllOut && hostOf(o.syndicateIndex) === idx){ cx += o.x; cy += o.y; n++; }
         if (!n) return null;
         return { x:cx/n, y:cy/n };
     }
@@ -3803,14 +4257,16 @@ class AmbulanceVehicle {
                 if (Math.abs(fx) > Math.abs(fy)){ fx = Math.sign(fx)||1; fy = 0; } else { fx = 0; fy = Math.sign(fy)||1; }
                 const g = clampTarget(c.x - fx*TILE*6, c.y - fy*TILE*6);
                 vehicleMove(this, g.x, g.y, dt, AMB_SPEED);
-                if (Math.hypot(c.x - this.x, c.y - this.y) < AMB_RADIUS*0.8){ this.state = 'treating'; this.timer = AMB_STAY; }
+                const dC = Math.hypot(c.x - this.x, c.y - this.y);
+                this._stall = this.moving ? 0 : (this._stall || 0) + dt;          // a syndicate across the road is a roadblock: treat from where it stands
+                if (dC < AMB_RADIUS*0.8 || (this._stall > 1.2 && dC < AMB_RADIUS*2.2)){ this.state = 'treating'; this.timer = AMB_STAY; this._stall = 0; }
             }
         } else if (this.state === 'treating'){
             this.timer -= dt;
             let any = false;
             const heal = (u) => {
                 if (!u.alive || u.hp >= u.maxHp) return;
-                if (Math.hypot(u.x - this.x, u.y - this.y) > AMB_RADIUS) return;
+                if (Math.hypot(u.x - this.x, u.y - this.y) > AMB_RADIUS*1.35) return;
                 u.hp = Math.min(u.maxHp, u.hp + AMB_HEAL*dt); any = true;
             };
             game.officers.forEach(heal);
@@ -3844,7 +4300,7 @@ class AmbulanceVehicle {
             ctx.save();
             ctx.strokeStyle = `rgba(80,230,120,${(0.35 + 0.25*pulse).toFixed(2)})`;
             ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-            ctx.beginPath(); ctx.arc(sx, sy, AMB_RADIUS, 0, Math.PI*2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(sx, sy, AMB_RADIUS*1.35, 0, Math.PI*2); ctx.stroke();
             ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(80,230,120,0.07)'; ctx.fill();
             ctx.restore();
@@ -3873,22 +4329,35 @@ class AmbulanceVehicle {
             g.addColorStop(1, 'rgba(0,60,255,0)');
             ctx.fillStyle = g; ctx.fillRect(lx - TILE*1.4, ly - TILE*1.4, TILE*2.8, TILE*2.8);
         });
+        if (this.state === 'treating'){                                   // treatment progress bar over the ambulance
+            const f = Math.max(0, Math.min(1, 1 - this.timer / AMB_STAY));
+            ctx.fillStyle = 'rgba(8,12,20,0.88)'; ctx.fillRect(sx - 20, sy - 40, 40, 7);
+            ctx.fillStyle = '#6be08a'; ctx.fillRect(sx - 19, sy - 39, 38*f, 5);
+            drawMedCross(ctx, sx - 28, sy - 37, 3, true);
+        } else if (this.state === 'responding'){
+            drawMedCross(ctx, sx, sy - 34, 4, (Math.floor((game.lastTime || 0) / 250) % 2) === 0);
+        }
     }
 }
-function deployAmbulance(){
-    if (game.ambulance && game.ambulance.alive){ showToast(':ambulance: The ambulance is already out.'); return; }
-    if ((game.ambulanceCooldown || 0) > 0){ showToast(':ambulance: Ambulance restocking — ' + Math.ceil(game.ambulanceCooldown) + 's.'); return; }
-    const amb = new AmbulanceVehicle();
-    let anyHurt = false;
-    for (let i = 0; i < OFFICER_SYNDICATES; i++) if (amb.missing(i) > 2){ anyHurt = true; break; }
-    game.ambulance = amb;
-    if (anyHurt) showToast(':ambulance: Ambulance dispatched.');
-    else showToast(':ambulance: Ambulance dispatched.');
+function deployAmbulance(auto){
+    auto = auto === true;
+    if (game.ambulance && game.ambulance.alive){ if (!auto) showToast(':ambulance: The ambulance is already out.'); return; }
+    if ((game.ambulanceCooldown || 0) > 0){ if (!auto) showToast(':ambulance: Ambulance restocking — ' + Math.ceil(game.ambulanceCooldown) + 's.'); return; }
+    game.ambulance = new AmbulanceVehicle();
+    showToast(auto ? ':ambulance: Ambulance on its way.' : ':ambulance: Ambulance dispatched.');
     renderOptionsPanel();
 }
 function updateAmbulance(dt){
     if (game.ambulanceCooldown > 0) game.ambulanceCooldown = Math.max(0, game.ambulanceCooldown - dt);
     if (game.ambulance && game.ambulance.alive) game.ambulance.update(dt);
+    // Auto-deploy: when enough officers are waiting in the queue (or one is badly hurt) the ambulance goes out by itself.
+    game._autoAmbT = (game._autoAmbT || 0) + dt;
+    if (game.autoAmbulance !== false && game._autoAmbT > 1 && !(game.ambulance && game.ambulance.alive) && !((game.ambulanceCooldown || 0) > 0)){
+        game._autoAmbT = 0;
+        const st = healQueueStats();
+        if (st.waiting >= AMB_AUTO_MIN_WAITING || (st.waiting >= 1 && st.worst < 0.4)) deployAmbulance(true);
+    }
+    updateHealHud(dt);
 }
 
 // ============================ WATER CANNON VEHICLE (from main game) ============================
@@ -5914,8 +6383,26 @@ function renderOptionsPanel(){
         if (ambOut) { ambBtn.textContent = ':ambulance: Ambulance (out)'; ambBtn.disabled = true; ambBtn.classList.add('active-choice'); }
         else if (acd > 0) { ambBtn.textContent = ':ambulance: Ambulance (' + Math.ceil(acd) + 's)'; ambBtn.disabled = true; }
         else ambBtn.textContent = ':ambulance: Send Ambulance';
-        ambBtn.addEventListener('click', deployAmbulance);
+        ambBtn.addEventListener('click', () => deployAmbulance());
         panel.appendChild(ambBtn);
+        const autoBtn = document.createElement('button');
+        autoBtn.textContent = ':repeat: Auto Ambulance: ' + (game.autoAmbulance !== false ? 'ON' : 'OFF');
+        if (game.autoAmbulance !== false) autoBtn.classList.add('active-choice');
+        autoBtn.addEventListener('click', () => { game.autoAmbulance = game.autoAmbulance === false; renderOptionsPanel(); });
+        panel.appendChild(autoBtn);
+
+        const fb = document.createElement('button');
+        const feOut = game.fireEngine && game.fireEngine.alive, fcd = game.fireCooldown || 0;
+        if (feOut){ fb.textContent = ':firetruck: Fire Engine (out)'; fb.disabled = true; fb.classList.add('active-choice'); }
+        else if (fcd > 0){ fb.textContent = ':firetruck: Fire Engine (' + Math.ceil(fcd) + 's)'; fb.disabled = true; }
+        else fb.textContent = ':firetruck: Send Fire Engine';
+        fb.addEventListener('click', () => deployFireEngine());
+        panel.appendChild(fb);
+        const fab = document.createElement('button');
+        fab.textContent = ':repeat: Auto Fire Engine: ' + (game.autoFireEngine !== false ? 'ON' : 'OFF');
+        if (game.autoFireEngine !== false) fab.classList.add('active-choice');
+        fab.addEventListener('click', () => { game.autoFireEngine = game.autoFireEngine === false; renderOptionsPanel(); });
+        panel.appendChild(fab);
 
         return;
     }
@@ -6746,6 +7233,7 @@ function render(){
     game.k9s.forEach(k => { if (k.alive) all.push(k); });
     game.commanders.forEach(c => { if (c.alive) all.push(c); });
     if (game.ambulance && game.ambulance.alive) all.push(game.ambulance);
+    if (game.fireEngine && game.fireEngine.alive) all.push(game.fireEngine);
     for (const w of wreckVehicles) all.push(w);
     all.sort((a, b) => a.y - b.y);
     all.forEach(u => u.draw(ctx));
@@ -6764,6 +7252,7 @@ function render(){
     }
     drawProjectiles(ctx);
     drawAttackRings(ctx);
+    drawBuildingFires(ctx);
     drawJunctionPosts(ctx);
     drawSyndicateRoadDots(ctx);
     if (isVehicleIdx(game.selectedSyndicate) && vehicleAt(game.selectedSyndicate)){
@@ -6870,6 +7359,12 @@ function drawMinimap(){
     game.k9s.forEach(k => { if (!k.alive) return; ctx.fillStyle = k.deployTimer > 0 ? '#ff5a30' : '#c08040'; ctx.fillRect(PX(k.x), PX(k.y), 2, 2); });
     game.handlers.forEach(h => { if (!h.alive) return; ctx.fillStyle = '#7fd3a0'; ctx.fillRect(PX(h.x), PX(h.y), 2, 2); });
     if (game.ambulance && game.ambulance.alive){ ctx.fillStyle = '#5dff8a'; ctx.fillRect(PX(game.ambulance.x) - 1, PX(game.ambulance.y) - 1, 3, 3); }
+    if (game.fireEngine && game.fireEngine.alive){ ctx.fillStyle = '#5dff8a'; ctx.fillRect(PX(game.fireEngine.x) - 1, PX(game.fireEngine.y) - 1, 3, 3); }
+    for (const b of sceneryBuildings){                                       // burning buildings flicker orange on the minimap
+        if (!b.alive || !(b.fire > 0)) continue;
+        ctx.fillStyle = (Math.floor((game.lastTime || 0) / 300) % 2) ? '#ffb02e' : '#ff5a1e';
+        ctx.fillRect(PX(b.tx * TILE) - 2, PX(b.ty * TILE) - 2, 5, 5);
+    }
     game.commanders.forEach(c => { if (!c.alive) return; ctx.fillStyle = '#ffe066'; ctx.fillRect(PX(c.x) - 0.5, PX(c.y) - 0.5, 3, 3); });
     game.acidTeams.forEach(t => { if (!t.alive) return; ctx.fillStyle = t.state === 'spraying' ? '#f0f080' : '#c8d040'; ctx.fillRect(PX(t.x), PX(t.y), 2, 2); });
     for (const k in game.vehicles){
@@ -6996,7 +7491,8 @@ function initGameState(){
     game.officers = []; game.zombies = []; game.effects = [];
     game.grabbers = []; game.k9s = []; game.handlers = []; game.acidTeams = [];
     game.commanders = [];
-    game.ambulance = null; game.ambulanceCooldown = 0; game.camGlide = 1.4;
+    game.ambulance = null; game.ambulanceCooldown = 0; game.fireEngine = null; game.fireCooldown = 0; game.camGlide = 1.4;
+    for (const b of sceneryBuildings){ b.fire = 0; b.wet = 0; b.smoulder = 0; }
     game.townSeed = (Math.random()*0x7fffffff)|0;
     game.projectiles = [];
     game.syndicates = [];
@@ -7138,6 +7634,11 @@ function setupTestTools(){
         for (const list of [game.officers, game.grabbers, game.handlers, game.commanders, game.acidTeams, game.k9s]) for (const o of list) if (o.alive && o.maxHp) o.hp = o.maxHp;
         game.baseHp = BASE_MAX_HP; game.morale = MORALE_MAX; showToast(':plus: Everyone healed');
     });
+    $('t-fire').addEventListener('click', () => {
+        const near = sceneryBuildings.filter(b => b.alive && b.maxHp > 1 && !(b.fire > 0) && !/park|play|garden/.test(b.key))
+            .sort((a, b) => Math.hypot(a.tx * TILE - game.camera.x - game.width / 2, a.ty * TILE - game.camera.y - game.height / 2) - Math.hypot(b.tx * TILE - game.camera.x - game.width / 2, b.ty * TILE - game.camera.y - game.height / 2));
+        if (near.length){ near[0].hp = Math.min(near[0].hp, near[0].maxHp * 0.6); igniteBuilding(near[0], 0.35); }
+    });
     $('t-walkers').addEventListener('click', () => testSpawn('walker', 12));
     $('t-hounds').addEventListener('click', () => testSpawn('hound', 3));
     $('t-brutes').addEventListener('click', () => testSpawn('brute', 3));
@@ -7193,7 +7694,6 @@ function loop(t){
                 const L = game.grabberLost[i];
                 for (let k = L.length - 1; k >= 0; k--){ L[k] -= dt; if (L[k] <= 0) L.splice(k, 1); }
             }
-            if (game.ambulanceCooldown > 0) game.ambulanceCooldown = Math.max(0, game.ambulanceCooldown - dt);
             if (game.moraleHoldTimer > 0) game.moraleHoldTimer -= dt;
             if (game.moraleDrain > 0){
                 const applied = Math.min(game.moraleDrain, 30*dt + 0.05);
@@ -7238,6 +7738,7 @@ function loop(t){
                 if (v) v.update(dt);
             }
             updateAmbulance(dt);
+            updateFireEngine(dt);
             updateProjectiles(dt);
             updateRubberTracers(dt);
             updateEffects(dt);

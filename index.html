@@ -2684,6 +2684,8 @@
     ASSET_PATHS['k9_sheet'] = 'assets/units/k9_gsd_sheet.png';
     ASSET_PATHS['amb_sheet'] = 'assets/map/vehicles/ambulance_sheet.png';
     ASSET_PATHS['fe_sheet'] = 'assets/map/vehicles/fire_engine_sheet.png';
+    ASSET_PATHS['fs_doors'] = 'assets/map/buildings/firestation_doors.png';      // station shutters rolling up (6 frames, 67x23 each)
+    ASSET_PATHS['fire_crew_sheet'] = 'assets/units/fire_crew_sheet.png';        // firefighters on foot (idle, walk, run)
     ASSET_PATHS['gas_sheet'] = 'assets/fx/gas_plume_sheet.png';
     ASSET_PATHS['water_sheet'] = 'assets/fx/water_jet_sheet.png';
     ASSET_PATHS['parked_atlas'] = 'assets/map/vehicles/parked_atlas.png';
@@ -4528,7 +4530,7 @@
             }
         }
     }
-    // A small dark 1, 2 or 3 on the hi-vis tabard says which syndicate an officer belongs to.
+    // A small yellow 1, 2 or 3 on the black stab vest says which syndicate an officer belongs to.
     const NUM_GLYPH = { 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['##.', '..#', '.#.', '#..', '###'], 3: ['##.', '..#', '.##', '..#', '##.'] };
     function drawSyndicateNumber(ctx, u, sx, sy) {
         const n = u.syndicateIndex;
@@ -4536,7 +4538,7 @@
         const g = NUM_GLYPH[n + 1];
         if (!g) return;
         const ox = Math.round(sx + (facesLeft(u) ? 1 : -1) - 1.5), oy = Math.round(sy - 10.5);
-        ctx.fillStyle = 'rgba(16,26,52,0.82)';
+        ctx.fillStyle = 'rgba(255,226,110,0.95)';
         for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === '#') ctx.fillRect(ox + c, oy + r, 1, 1);
     }
     function drawOfficerFigure(ctx, u, forcedPalette) {
@@ -4613,7 +4615,13 @@
     }
     // Rows of assets/units/units_sheet.png.  Row 0 = shield lettered POLICE, row 3 = shield lettered HEDDLU,
     // row 6 = repair worker (walk/run), row 7 = repair worker hammering.
-    const UNIT_ROWS = { officer: 0, arrest: 1, handler: 2, heddlu: 3, commander: 4, gas: 5, worker: 6, workerWork: 7 };
+    const UNIT_ROWS = { officer: 0, arrest: 1, handler: 2, heddlu: 3, commander: 4, gas: 5, worker: 6, workerWork: 7, officerF: 14, heddluF: 15 };
+    // About a third of the shield officers are women (sheet rows 14/15); chosen once per officer.
+    function femaleRow(u, row) {
+        if (row !== UNIT_ROWS.officer && row !== UNIT_ROWS.heddlu) return row;
+        if (u._fem === undefined) u._fem = Math.random() < 0.34;
+        return u._fem ? (row === UNIT_ROWS.officer ? UNIT_ROWS.officerF : UNIT_ROWS.heddluF) : row;
+    }
     // Which lettering a shield carries: syndicate 2 = HEDDLU, syndicates 1 and 3 = POLICE.
     // All Out officers and worker escorts get a mix of both, fixed per officer.
     function shieldRowFor(u) {
@@ -4624,6 +4632,7 @@
     function drawUnitSprite(ctx, u, row) {
         const img = assets['units_sheet'];
         if (!img) return false;
+        row = femaleRow(u, row);
         const gait = u.gait || 'idle', ph = Math.floor(u.gaitPhase || 0);
         let col = 0;
         if (gait === 'walk') col = 1 + (((ph % 4) + 4) % 4);
@@ -5822,6 +5831,73 @@
         wps.push({ x: G.x, y: G.y, key: G.e.key });
         return wps;
     }
+    // ===== Vehicle traffic =====
+    // Every emergency vehicle (vans, ambulance, fire engine) shares one set of road manners so they never jam each other:
+    //  1) swerve round whatever is ahead; 2) if there is no room, the lower-priority vehicle backs off and lets the other through;
+    //  3) as a last resort a jammed vehicle ghosts through for 3 seconds so a wave can never be held up for good.
+    function vehHalf(v) {
+        if (typeof FireEngineVehicle !== 'undefined' && v instanceof FireEngineVehicle) return [TILE * 2.2, TILE * 0.85];
+        if (typeof AmbulanceVehicle !== 'undefined' && v instanceof AmbulanceVehicle) return [TILE * 1.65, TILE * 0.8];
+        return [TILE * WC_LENGTH_TILES / 2, TILE * 0.95];
+    }
+    function vehPriority(v) {
+        if (typeof FireEngineVehicle !== 'undefined' && v instanceof FireEngineVehicle) return 3;
+        if (typeof AmbulanceVehicle !== 'undefined' && v instanceof AmbulanceVehicle) return 2;
+        return 1;
+    }
+    function trafficVehicles() {
+        const a = [];
+        for (const v of [game.vehicle, game.vehicle2, game.ambulance, game.fireEngine]) if (v && v.alive !== false) a.push(v);
+        return a;
+    }
+    function vehOverlapAt(v, x, y, ang, o, pad) {
+        const h1 = vehHalf(v), h2 = vehHalf(o), oa = o.angle || 0;
+        const ca = Math.cos(ang), sa = Math.sin(ang), cb = Math.cos(oa), sb = Math.sin(oa);
+        const axes = [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]];
+        const dx = o.x - x, dy = o.y - y;
+        for (const ax of axes) {
+            const ux = ax[0], uy = ax[1];
+            const ra = (h1[0] + pad) * Math.abs(ca * ux + sa * uy) + (h1[1] + pad) * Math.abs(-sa * ux + ca * uy);
+            const rb = (h2[0] + pad) * Math.abs(cb * ux + sb * uy) + (h2[1] + pad) * Math.abs(-sb * ux + cb * uy);
+            if (Math.abs(dx * ux + dy * uy) > ra + rb) return false;
+        }
+        return true;
+    }
+    function trafficStep(u, nx, ny, ux, uy, step, dt) {
+        const now = game.lastTime || 0;
+        const others = trafficVehicles().filter(o => o !== u && !(u._ghost && u._ghost.who === o && u._ghost.until > now));
+        if (!others.length) return { x: nx, y: ny, wait: false };
+        const hd = Math.atan2(uy, ux);
+        const blocker = (x, y, h) => {
+            for (const o of others) {
+                if (!vehOverlapAt(u, x, y, h, o, 3)) continue;
+                // already touching and moving apart is fine - only stop things that are closing in
+                if (Math.hypot(x - o.x, y - o.y) >= Math.hypot(u.x - o.x, u.y - o.y) && vehOverlapAt(u, u.x, u.y, u.angle || hd, o, 3)) continue;
+                return o;
+            }
+            return null;
+        };
+        const b0 = blocker(nx, ny, hd);
+        if (!b0) { u._yT = Math.max(0, (u._yT || 0) - dt * 2); return { x: nx, y: ny, wait: false }; }
+        for (const a of [0.55, -0.55, 1.0, -1.0, 1.45, -1.45]) {          // swerve (left first, UK style)
+            const h = hd + a, tx = u.x + Math.cos(h) * step, ty = u.y + Math.sin(h) * step;
+            if (!isValidPosition(tx, ty) || !isRoadAt(tx, ty) || blocker(tx, ty, h)) continue;
+            u._yT = Math.max(0, (u._yT || 0) - dt);
+            return { x: tx, y: ty, wait: false, dir: { x: Math.cos(h), y: Math.sin(h) } };
+        }
+        u._yT = (u._yT || 0) + dt;
+        if (u._tid === undefined) u._tid = Math.random();
+        if (b0._tid === undefined) b0._tid = Math.random();
+        const myP = vehPriority(u), oP = vehPriority(b0);
+        const iYield = myP < oP || (myP === oP && u._tid < b0._tid);
+        if (iYield && u._yT > 0.6) {                                          // back away from the blocker along the road
+            const bx = u.x - b0.x, by = u.y - b0.y, bd = Math.hypot(bx, by) || 1;
+            const tx = u.x + bx / bd * step * 0.7, ty = u.y + by / bd * step * 0.7;
+            if (isValidPosition(tx, ty) && isRoadAt(tx, ty) && !blocker(tx, ty, hd)) return { x: tx, y: ty, wait: false, back: true };
+        }
+        if (u._yT > 5) { u._ghost = { who: b0, until: now + 3000 }; u._yT = 0; }     // never stay jammed for good
+        return { x: u.x, y: u.y, wait: true };
+    }
     function vehicleMove(u, gx, gy, dt, speed) {
         const moved = !u._vGoal || Math.hypot(u._vGoal.x - gx, u._vGoal.y - gy) > TILE * 3 || u._vVersion !== game.blockadeVersion;
         if (!u._vRoute || moved) { u._vRoute = vehicleRoute(u.x, u.y, gx, gy); u._vGoal = { x: gx, y: gy }; u._vVersion = game.blockadeVersion; u._vIdx = 1; u._vWait = 0; }
@@ -5837,8 +5913,10 @@
         }
         const dx = wp.x - u.x, dy = wp.y - u.y, dd = Math.hypot(dx, dy) || 1;
         const step = Math.min(dd, speed * TILE * dt);
-        u.x += dx / dd * step; u.y += dy / dd * step;
-        u.dir = { x: dx / dd, y: dy / dd };
+        const tp = trafficStep(u, u.x + dx / dd * step, u.y + dy / dd * step, dx / dd, dy / dd, step, dt);
+        if (tp.wait) return;                                   // someone has the road: hold (the vehicle's own stall logic copes)
+        u.x = tp.x; u.y = tp.y;
+        if (!tp.back) u.dir = tp.dir || { x: dx / dd, y: dy / dd };
     }
     // Where the ambulance lives: the hospital's ambulance bay if the map has a hospital, otherwise beside the station.
     function ambulanceHome() {
@@ -5941,7 +6019,7 @@
     const FIRE_IGNITE_HP = 0.72, FIRE_GROW = 0.022, FIRE_BURN_DMG = 0.0065, FIRE_SPREAD_GAP = TILE * 3;
     const FIRE_LIFE_MIN = 70, FIRE_LIFE_MAX = 110;
     const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 100, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
-    const FE_CELL = 140, FE_SCALE = (TILE * 3.6) / 103;
+    const FE_CELL = 160, FE_SCALE = (TILE * 4.4) / 142.5;    // 48-frame turning sheet (7 columns of 160px); the truck is 142px long inside its cell
     function rectDist(px, py, b) {
         const x = b.x0 * TILE, y = b.y0 * TILE, w = b.wT * TILE, h = b.hT * TILE;
         return Math.hypot(Math.max(x - px, 0, px - (x + w)), Math.max(y - py, 0, py - (y + h)));
@@ -6013,6 +6091,81 @@
         }
         return { x: (BASE_TILE_X - 3) * TILE, y: (BASE_TILE_Y + 2.2) * TILE, station: false };
     }
+    // ===== Fire crew =====
+    // When the engine starts work, three firefighters climb out of the back, run a hose to the burning building and put the fire out.
+    // They climb back aboard before the engine drives away.
+    const CREW_N = 3, CREW_KNOCK = FE_KNOCK * 0.4, CREW_SPEED = 3.4, CREW_USE = FE_USE * 0.3;
+    class Firefighter {
+        constructor(engine, i) {
+            this.engine = engine; this.i = i; this.look = (i + ((engine.crewSeed || 0) | 0)) % 5;     // rows of fire_crew_sheet.png
+            const r = engine.rearPoint(i);
+            this.x = r.x; this.y = r.y; this.alive = true; this.state = 'out'; this.face = 1;
+            this.gaitPhase = Math.random() * 4; this.moving = false; this.tgt = null; this.spot = null; this.aimX = this.x; this.aimY = this.y;
+        }
+        spotFor(t) {
+            const e = this.engine;
+            const bx = Math.max(t.x0 * TILE, Math.min(e.x, (t.x0 + t.wT) * TILE)), by = Math.max(t.y0 * TILE, Math.min(e.y, (t.y0 + t.hT) * TILE));
+            let nx = e.x - bx, ny = e.y - by; const nd = Math.hypot(nx, ny) || 1; nx /= nd; ny /= nd;
+            const sp = (this.i - (CREW_N - 1) / 2) * TILE * 1.5;
+            this.aimX = bx + (t.x0 * TILE + t.wT * TILE / 2 - bx) * 0.3; this.aimY = by + (t.y0 * TILE + t.hT * TILE / 2 - by) * 0.3;
+            return { x: bx + nx * TILE * 1.1 - ny * sp, y: by + ny * TILE * 1.1 + nx * sp };
+        }
+        update(dt) {
+            const e = this.engine, t = e.target;
+            let gx, gy;
+            if (e.state === 'spraying' && t && t.alive && t.fire > 0) {
+                if (this.tgt !== t) { this.tgt = t; this.spot = this.spotFor(t); this.state = 'out'; }
+                gx = this.spot.x; gy = this.spot.y;
+            } else { this.state = 'back'; const r = e.rearPoint(this.i); gx = r.x; gy = r.y; }
+            const dx = gx - this.x, dy = gy - this.y, dd = Math.hypot(dx, dy);
+            this.moving = dd > 3;
+            if (this.moving) {
+                const st = Math.min(dd, CREW_SPEED * TILE * dt);
+                this.x += dx / dd * st; this.y += dy / dd * st; this.gaitPhase += dt * 9;
+                if (Math.abs(dx) > 1.5) this.face = dx > 0 ? 1 : -1;
+            } else if (this.state === 'back') { this.alive = false; return; }
+            else if (this.state === 'out') this.state = 'spraying';
+            this.jet = 0;
+            if (!this.moving && this.state === 'spraying' && t && e.water > 0) {
+                this.jet = 1;
+                if (this.aimX !== undefined) this.face = this.aimX >= this.x ? 1 : -1;
+                e.water = Math.max(0, e.water - CREW_USE * dt);
+                hoseBuilding(t, CREW_KNOCK * dt);
+            }
+        }
+        draw(ctx) {
+            if (!this.alive) return;
+            const sx = this.x - game.camera.x, sy = this.y - game.camera.y;
+            if (sx < -40 || sy < -40 || sx > game.width + 40 || sy > game.height + 40) return;
+            const e = this.engine, rp = e.rearPoint(this.i);
+            ctx.strokeStyle = 'rgba(214,170,40,0.85)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';           // the hose
+            ctx.beginPath(); ctx.moveTo(rp.x - game.camera.x, rp.y - game.camera.y - 3);
+            ctx.quadraticCurveTo((rp.x + this.x) / 2 - game.camera.x, (rp.y + this.y) / 2 - game.camera.y + 5, sx, sy - 5); ctx.stroke();
+            ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy + 6, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+            const img = assets['fire_crew_sheet'];
+            if (img) {
+                const col = this.moving ? 5 + (Math.floor(this.gaitPhase) % 5) : 0;
+                ctx.save(); ctx.translate(sx, sy); if (this.face < 0) ctx.scale(-1, 1);
+                const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(img, col * 64, this.look * 64, 64, 64, -13, -23, 32, 32);
+                ctx.imageSmoothingEnabled = smooth; ctx.restore();
+            }
+            if (this.jet) {                                                          // water jet from the nozzle to the building
+                const tt = (game.lastTime || 0) / 1000;
+                const x0 = sx + this.face * 7, y0 = sy - 9, x1 = this.aimX - game.camera.x, y1 = this.aimY - game.camera.y;
+                const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - Math.min(10, Math.hypot(x1 - x0, y1 - y0) * 0.15);
+                ctx.save(); ctx.strokeStyle = 'rgba(190,225,255,0.5)'; ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1); ctx.stroke();
+                for (let i = 0; i < 10; i++) {
+                    const u = (tt * 2.4 + i / 10 + this.i * 0.23) % 1;
+                    const qx = (1 - u) * (1 - u) * x0 + 2 * (1 - u) * u * mx + u * u * x1, qy = (1 - u) * (1 - u) * y0 + 2 * (1 - u) * u * my + u * u * y1;
+                    ctx.fillStyle = 'rgba(235,247,255,' + (0.5 + 0.4 * (1 - u)).toFixed(2) + ')';
+                    ctx.beginPath(); ctx.arc(qx, qy, 0.9 + 1.0 * (1 - u), 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+    }
     class FireEngineVehicle {
         constructor() {
             const home = fireHome();
@@ -6021,7 +6174,13 @@
             this.alive = true; this.state = 'responding'; this.idle = 0; this.pickT = 0;
             this.target = null; this.water = FE_TANK; this.lightPhase = Math.random() * 10;
             this.moving = false; this._stall = 0; this.aim = 0; this.spraying = false;
+            this.crew = []; this.packT = 0; this.crewSeed = Math.floor(Math.random() * 5);
         }
+        rearPoint(i) {                                                      // the crew door at the back of the engine
+            const ca = Math.cos(this.angle), sa = Math.sin(this.angle), side = (i - (CREW_N - 1) / 2) * TILE * 0.45;
+            return { x: this.x - ca * TILE * 1.7 - sa * side, y: this.y - sa * TILE * 1.7 * 0.85 + ca * side * 0.85 };
+        }
+        deployCrew() { this.crew = []; for (let i = 0; i < CREW_N; i++) this.crew.push(new Firefighter(this, i)); this.packT = 0; }
         pickTarget() {
             let best = null, bestS = -1e9;
             for (const b of sceneryBuildings) {
@@ -6042,6 +6201,16 @@
             const px = this.x, py = this.y;
             const home = fireHome();
             this.spraying = false;
+            if (this.crew && this.crew.length) {
+                for (const c of this.crew) c.update(dt);
+                if (!this.crew.some(c => c.alive)) this.crew = [];
+                else if (this.state !== 'spraying') {                        // wait while the crew pack up and climb back aboard
+                    this.packT += dt;
+                    if (this.packT < 9) { this.moving = false; return; }
+                    for (const c of this.crew) c.alive = false;
+                    this.crew = [];
+                } else this.packT = 0;
+            }
             if (this.state === 'responding' || this.state === 'spraying') {
                 this.pickT -= dt;
                 if (this.pickT <= 0 || !this.target || !(this.target.fire > 0) || !this.target.alive) { this.pickT = 0.8; this.target = this.pickTarget(); }
@@ -6063,6 +6232,7 @@
                 if (!t || !(t.fire > 0) || !t.alive) { this.state = 'responding'; this.idle = 0; this.target = null; }
                 else if (rectDist(this.x, this.y, t) > FE_RANGE * 1.2) this.state = 'responding';
                 else {
+                    if (!this.crew.length) this.deployCrew();
                     this.spraying = true;
                     this.water -= FE_USE * dt;
                     hoseBuilding(t, FE_KNOCK * dt);
@@ -6093,7 +6263,7 @@
             if (sx < -140 || sy < -140 || sx > game.width + 140 || sy > game.height + 140) return;
             const sheet = assets['fe_sheet'];
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
-            ctx.beginPath(); ctx.ellipse(sx, sy + 7, TILE * 1.6, TILE * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(sx, sy + 9, TILE * 2.1, TILE * 0.95, 0, 0, Math.PI * 2); ctx.fill();
             if (sheet) {
                 let deg = (this.angle * 180 / Math.PI) % 360; if (deg < 0) deg += 360;
                 const fi = Math.round(deg / 7.5) % 48, col = fi % 7, row = (fi / 7) | 0;
@@ -6139,7 +6309,7 @@
             // blue beacons
             const flash = Math.sin(this.lightPhase * 11) > 0;
             const fx = Math.cos(this.angle), fy = Math.sin(this.angle), qx = -fy, qy = fx;
-            const lx = sx + fx * TILE * 0.55 + qx * (flash ? 1 : -1) * 4, ly = sy - 5 + fy * TILE * 0.55 + qy * (flash ? 1 : -1) * 4;
+            const lx = sx + fx * TILE * 1.7 + qx * (flash ? 1 : -1) * 3.5, ly = sy - 8 + (fy * TILE * 1.7 + qy * (flash ? 1 : -1) * 3.5) * 0.85;
             const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TILE * 1.4);
             g.addColorStop(0, 'rgba(140,195,255,0.95)'); g.addColorStop(0.35, 'rgba(40,110,255,0.45)'); g.addColorStop(1, 'rgba(0,60,255,0)');
             ctx.fillStyle = g; ctx.fillRect(lx - TILE * 1.4, ly - TILE * 1.4, TILE * 2.8, TILE * 2.8);
@@ -6184,6 +6354,25 @@
         ctx.quadraticCurveTo(cx - fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + sway, by - fh);
         ctx.quadraticCurveTo(cx + fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + fw / 2, by);
         ctx.closePath(); ctx.fill();
+    }
+    // ===== Fire station doors =====
+    // Both engine bays roll their shutters up when the engine is called out and drop them again once it is clear of the station.
+    const FS_DOOR = { x: 52, y: 72, w: 67, h: 23, frames: 6 };
+    let fsOpen = 0, fsLast = 0;
+    function drawFireStationDoors(ctx) {
+        const now = game.lastTime || 0, dt = Math.min(0.1, Math.max(0, (now - fsLast) / 1000)); fsLast = now;
+        const b = sceneryBuildings.find(q => q.key === 'v2p_firestation'), fe = game.fireEngine;
+        let want = 0;
+        if (b && fe && fe.alive) { const h = fireHome(); if (Math.hypot(fe.x - h.x, fe.y - h.y) < TILE * 7) want = 1; }
+        fsOpen += Math.sign(want - fsOpen) * Math.min(Math.abs(want - fsOpen), dt * 1.4);
+        const img = assets['fs_doors'];
+        if (!b || !img || fsOpen <= 0.02) return;
+        const x = b.x0 * TILE - game.camera.x, y = b.y0 * TILE - game.camera.y;
+        if (x > game.width + 40 || y > game.height + 40 || x + b.wT * TILE < -40 || y + b.hT * TILE < -40) return;
+        const f = Math.min(FS_DOOR.frames - 1, Math.floor(fsOpen * FS_DOOR.frames));
+        const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, f * FS_DOOR.w, 0, FS_DOOR.w, FS_DOOR.h, Math.round(x + FS_DOOR.x), Math.round(y + FS_DOOR.y), FS_DOOR.w, FS_DOOR.h);
+        ctx.imageSmoothingEnabled = smooth;
     }
     function drawBuildingFires(ctx) {
         const t = (game.lastTime || 0) / 1000;
@@ -7257,25 +7446,11 @@
                     const nx = this.x + ux * step, ny = this.y + uy * step;
 
                     let moved = false;
-                    // The other vehicle is in the way: go round it on the left (UK style); if there is no room, wait a moment.
-                    let mx = nx, my = ny, giveWay = false;
-                    const oth = this.otherVehicle();
-                    if (oth) {
-                        const hd = Math.atan2(uy, ux);
-                        const hitsNext = vehicleRectsOverlap(nx, ny, hd, oth.x, oth.y, oth.angle, 3);
-                        const hitsNow = vehicleRectsOverlap(this.x, this.y, this.angle, oth.x, oth.y, oth.angle, 3);
-                        const closer = Math.hypot(nx - oth.x, ny - oth.y) < Math.hypot(this.x - oth.x, this.y - oth.y);
-                        if (hitsNext && (!hitsNow || closer)) {
-                            let found = false;
-                            for (const k of [1, -1]) {
-                                const lx = uy * k, ly = -ux * k;                          // k = 1 is the left of the direction of travel
-                                const cx = this.x + lx * step * 0.9, cy = this.y + ly * step * 0.9;       // slide sideways first, then carry on past
-                                if (!isValidPosition(cx, cy) || !isRoadAt(cx, cy)) continue;
-                                if (vehicleRectsOverlap(cx, cy, hd, oth.x, oth.y, oth.angle, 3) && Math.hypot(cx - oth.x, cy - oth.y) < Math.hypot(this.x - oth.x, this.y - oth.y)) continue;
-                                mx = cx; my = cy; found = true; break;
-                            }
-                            if (!found) { giveWay = true; this.yieldT = (this.yieldT || 0) + dt; if (this.yieldT > 4) giveWay = false; }
-                        } else this.yieldT = Math.max(0, (this.yieldT || 0) - dt * 2);
+                    // Other vehicles on the road (vans, ambulance, fire engine): swerve round, or the lower-priority one backs off.
+                    let mx = nx, my = ny, giveWay = false, tpDir = null, backing = false;
+                    {
+                        const tp = trafficStep(this, nx, ny, ux, uy, step, dt);
+                        if (tp.wait) giveWay = true; else { mx = tp.x; my = tp.y; tpDir = tp.dir || null; backing = !!tp.back; }
                     }
                     if (giveWay) { /* wait: the other vehicle has the road */ }
                     else if (isValidPosition(mx, my) && isRoadAt(mx, my)) { this.x = mx; this.y = my; moved = true; }
@@ -7283,9 +7458,10 @@
                     else if (isValidPosition(this.x, my) && isRoadAt(this.x, my)) { this.y = my; moved = true; }
 
                     if (moved) {
-                        this.targetAngle = Math.atan2(uy, ux);
+                        if (!backing) this.targetAngle = tpDir ? Math.atan2(tpDir.y, tpDir.x) : Math.atan2(uy, ux);
                         const after = Math.hypot(tx - this.x, ty - this.y);
-                        if (dist - after < 0.05) this.stuckTimer += dt;
+                        if (backing) { /* making room for another vehicle - not a stall */ }
+                        else if (dist - after < 0.05) this.stuckTimer += dt;
                         else this.stuckTimer = Math.max(0, this.stuckTimer - dt * 2);
                     } else if (!giveWay) {
                         this.stuckTimer += dt;
@@ -7663,7 +7839,7 @@
         ctx.save();
         ctx.scale(face, 1);
         ctx.drawImage(img, 0, 0, 64, 64, -24, -42, 48, 48);             // body: never rotates
-        ctx.translate(-0.75, -20.25);                                    // shoulder
+        ctx.translate(-0.75, -24.5);                                     // shoulder
         ctx.rotate(ang);
         ctx.drawImage(img, armCol * 64, 0, 64, 64, -13.5, -24, 48, 48);   // arms + launcher swing round the shoulder
         ctx.restore();
@@ -11868,7 +12044,7 @@
         game.commanders.forEach(c => { if (c.alive) all.push(c); });
         for (const pv of parkedVehicles) all.push(pv);
         if (game.ambulance && game.ambulance.alive) all.push(game.ambulance);
-        if (game.fireEngine && game.fireEngine.alive) all.push(game.fireEngine);
+        if (game.fireEngine && game.fireEngine.alive) { all.push(game.fireEngine); for (const c of game.fireEngine.crew || []) if (c.alive) all.push(c); }
         STATION_LAMP.x = BASE_TILE_X * TILE + 8; STATION_LAMP.y = (STATION_TY0 - 0.35) * TILE;
         all.push(STATION_LAMP);
         all.sort((a, b) => a.y - b.y);
@@ -11878,6 +12054,7 @@
         if (game.vehicle2 && game.vehicle2.alive) game.vehicle2.draw(ctx); else if (game.vehicle2) game.vehicle2.drawWreck(ctx);
 
         drawFires(ctx);
+        drawFireStationDoors(ctx);
         drawBuildingFires(ctx);
         drawProjectiles(ctx);
         drawCallouts(ctx);

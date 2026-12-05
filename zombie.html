@@ -1221,6 +1221,7 @@ const ASSET_PATHS = {
     hound_sheet: 'assets/zombie/units/zombie_hound_sheet.png',
     amb_sheet: 'assets/zombie/vehicles/ambulance_sheet.png',
     fe_sheet: 'assets/zombie/vehicles/fire_engine_sheet.png',
+    fire_crew_sheet: 'assets/zombie/units/fire_crew_sheet.png',     // firefighters on foot (idle, walk, run)
     zfire: 'assets/map/buildings/firestation_ruined.png',
     wc_sheet: 'assets/zombie/vehicles/water_cannon_sheet.png',
     wc_turret: 'assets/zombie/vehicles/water_cannon_turret.png',
@@ -2118,7 +2119,13 @@ function getAcidTarget(idx, forceFresh){
 }
 
 // ============================ UNIT ROWS ============================
-const UNIT_ROWS = { officer:0, arrest:1, handler:2, heddlu:3, allout:3, commander:4, gas:5 };
+const UNIT_ROWS = { officer:0, arrest:1, handler:2, heddlu:3, allout:3, commander:4, gas:5, officerF:14, heddluF:15 };
+// About a third of the shield officers are women (sheet rows 14/15); chosen once per officer.
+function femaleRow(u, row){
+    if (row !== UNIT_ROWS.officer && row !== UNIT_ROWS.heddlu) return row;
+    if (u._fem === undefined) u._fem = Math.random() < 0.34;
+    return u._fem ? (row === UNIT_ROWS.officer ? UNIT_ROWS.officerF : UNIT_ROWS.heddluF) : row;
+}
 const OFFICER_PALETTE = { cloth:'#1a2840', dark:'#0c1428', visor:'#8fd6ff', shield:'#c8d0d8', shieldEdge:'#5a6878', flag:'#c53040' };
 const ALL_OUT_PALETTE = { cloth:'#5a2a30', dark:'#2a1018', visor:'#ffd08a', shield:'#e8c9a0', shieldEdge:'#a08050', flag:'#ffcf6b' };
 
@@ -2159,6 +2166,7 @@ function facesLeft(u){
 function drawSpriteUnit(ctx, u, row){
     const img = assets['units_sheet'];
     if (!img) return false;
+    row = femaleRow(u, row);
     const gait = u.gait || 'idle', ph = Math.floor(u.gaitPhase || 0);
     let col = 0;
     if (gait === 'walk') col = 1 + (((ph % 4) + 4) % 4);
@@ -2179,14 +2187,14 @@ function shieldRowFor(u){
     if (u._shieldRow === undefined) u._shieldRow = Math.random() < 0.5 ? UNIT_ROWS.heddlu : UNIT_ROWS.officer;
     return u._shieldRow;
 }
-// A small dark 1, 2 or 3 on the hi-vis tabard says which syndicate an officer belongs to.
+// A small yellow 1, 2 or 3 on the black stab vest says which syndicate an officer belongs to.
 const NUM_GLYPH = { 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['##.', '..#', '.#.', '#..', '###'], 3: ['##.', '..#', '.##', '..#', '##.'] };
 function drawSyndicateNumber(ctx, u, sx, sy){
     const n = u.syndicateIndex;
     if (u.isAllOut || n === undefined || n === null || n < 0 || n > 2) return;
     const g = NUM_GLYPH[n + 1]; if (!g) return;
     const ox = Math.round(sx + (facesLeft(u) ? 1 : -1) - 1.5), oy = Math.round(sy - 10.5);
-    ctx.fillStyle = 'rgba(16,26,52,0.82)';
+    ctx.fillStyle = 'rgba(255,226,110,0.95)';
     for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === '#') ctx.fillRect(ox + c, oy + r, 1, 1);
 }
 
@@ -2596,6 +2604,18 @@ class Zombie {
             return;
         }
 
+        // ---- Fire-crew water cannon: soaked zombies are shoved back and can't bite; the big ones eventually break through ----
+        if (this._kb){
+            const k = this._kb, nx = this.x + k.x*dt, ny = this.y + k.y*dt;
+            if (isValidPosition(nx, ny)){ this.x = nx; this.y = ny; }
+            else if (isValidPosition(nx, this.y)) this.x = nx;
+            else if (isValidPosition(this.x, ny)) this.y = ny;
+            const dec = Math.exp(-dt*5); k.x *= dec; k.y *= dec;
+            if (Math.hypot(k.x, k.y) < 3) this._kb = null;
+        }
+        if (this._wetT > 0){ this._wetT -= dt; if (!(this._brk > 0)) this.atkTimer = Math.max(this.atkTimer, 0.45); }
+        if (this._brk > 0) this._brk -= dt; else if (this._soak > 0) this._soak = Math.max(0, this._soak - dt*0.5);
+
         if (this.acidBurn > 0){
             this.acidBurn -= dt;
             this.hp -= 8 * dt;
@@ -2729,6 +2749,7 @@ class Zombie {
             }
         }
         if (this._screamBuff > 0) spd *= 1.25;
+        if (this._brk > 0) spd *= 1.35; else if (this._wetT > 0) spd *= 0.6;       // soaked: slowed; broken through: surging
         if (this.kind === 'hound' && target && Math.hypot(target.x - this.x, target.y - this.y) < TILE * 6) spd *= 1.3;   // lunge
 
         this.repathTimer -= dt;
@@ -3792,6 +3813,73 @@ function vehicleRoute(sx, sy, gx, gy){
     wps.push({ x: G.x, y: G.y, key: G.e.key });
     return wps;
 }
+// ===== Vehicle traffic =====
+// Every emergency vehicle (vans, ambulance, fire engine) shares one set of road manners so they never jam each other:
+//  1) swerve round whatever is ahead; 2) if there is no room, the lower-priority vehicle backs off and lets the other through;
+//  3) as a last resort a jammed vehicle ghosts through for 3 seconds so a wave can never be held up for good.
+function vehHalf(v){
+    if (typeof FireEngineVehicle !== 'undefined' && v instanceof FireEngineVehicle) return [TILE*2.2, TILE*0.85];
+    if (typeof AmbulanceVehicle !== 'undefined' && v instanceof AmbulanceVehicle) return [TILE*1.65, TILE*0.8];
+    return [TILE*WC_LENGTH_TILES/2, TILE*0.95];
+}
+function vehPriority(v){
+    if (typeof FireEngineVehicle !== 'undefined' && v instanceof FireEngineVehicle) return 3;
+    if (typeof AmbulanceVehicle !== 'undefined' && v instanceof AmbulanceVehicle) return 2;
+    return 1;
+}
+function trafficVehicles(){
+    const a = [];
+    for (const v of Object.values(game.vehicles || {})) if (v && v.alive !== false) a.push(v);
+    for (const v of [game.ambulance, game.fireEngine]) if (v && v.alive !== false) a.push(v);
+    return a;
+}
+function vehOverlapAt(v, x, y, ang, o, pad){
+    const h1 = vehHalf(v), h2 = vehHalf(o), oa = o.angle || 0;
+    const ca = Math.cos(ang), sa = Math.sin(ang), cb = Math.cos(oa), sb = Math.sin(oa);
+    const axes = [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]];
+    const dx = o.x - x, dy = o.y - y;
+    for (const ax of axes){
+        const ux = ax[0], uy = ax[1];
+        const ra = (h1[0] + pad) * Math.abs(ca*ux + sa*uy) + (h1[1] + pad) * Math.abs(-sa*ux + ca*uy);
+        const rb = (h2[0] + pad) * Math.abs(cb*ux + sb*uy) + (h2[1] + pad) * Math.abs(-sb*ux + cb*uy);
+        if (Math.abs(dx*ux + dy*uy) > ra + rb) return false;
+    }
+    return true;
+}
+function trafficStep(u, nx, ny, ux, uy, step, dt){
+    const now = game.lastTime || 0;
+    const others = trafficVehicles().filter(o => o !== u && !(u._ghost && u._ghost.who === o && u._ghost.until > now));
+    if (!others.length) return { x:nx, y:ny, wait:false };
+    const hd = Math.atan2(uy, ux);
+    const blocker = (x, y, h) => {
+        for (const o of others){
+            if (!vehOverlapAt(u, x, y, h, o, 3)) continue;
+            if (Math.hypot(x - o.x, y - o.y) >= Math.hypot(u.x - o.x, u.y - o.y) && vehOverlapAt(u, u.x, u.y, u.angle || hd, o, 3)) continue;
+            return o;
+        }
+        return null;
+    };
+    const b0 = blocker(nx, ny, hd);
+    if (!b0){ u._yT = Math.max(0, (u._yT || 0) - dt*2); return { x:nx, y:ny, wait:false }; }
+    for (const a of [0.55, -0.55, 1.0, -1.0, 1.45, -1.45]){           // swerve (left first, UK style)
+        const h = hd + a, tx = u.x + Math.cos(h)*step, ty = u.y + Math.sin(h)*step;
+        if (!isValidPosition(tx, ty) || !isRoadAt(tx, ty) || blocker(tx, ty, h)) continue;
+        u._yT = Math.max(0, (u._yT || 0) - dt);
+        return { x:tx, y:ty, wait:false, dir:{ x:Math.cos(h), y:Math.sin(h) } };
+    }
+    u._yT = (u._yT || 0) + dt;
+    if (u._tid === undefined) u._tid = Math.random();
+    if (b0._tid === undefined) b0._tid = Math.random();
+    const myP = vehPriority(u), oP = vehPriority(b0);
+    const iYield = myP < oP || (myP === oP && u._tid < b0._tid);
+    if (iYield && u._yT > 0.6){                                         // back away from the blocker along the road
+        const bx = u.x - b0.x, by = u.y - b0.y, bd = Math.hypot(bx, by) || 1;
+        const tx = u.x + bx/bd*step*0.7, ty = u.y + by/bd*step*0.7;
+        if (isValidPosition(tx, ty) && isRoadAt(tx, ty) && !blocker(tx, ty, hd)) return { x:tx, y:ty, wait:false, back:true };
+    }
+    if (u._yT > 5){ u._ghost = { who:b0, until:now + 3000 }; u._yT = 0; }     // never stay jammed for good
+    return { x:u.x, y:u.y, wait:true };
+}
 function vehicleMove(u, gx, gy, dt, speed){
     const moved = !u._vGoal || Math.hypot(u._vGoal.x - gx, u._vGoal.y - gy) > TILE*3 || u._vVersion !== game.blockadeVersion;
     if (!u._vRoute || moved){ u._vRoute = vehicleRoute(u.x, u.y, gx, gy); u._vGoal = { x: gx, y: gy }; u._vVersion = game.blockadeVersion; u._vIdx = 1; u._vWait = 0; }
@@ -3807,8 +3895,10 @@ function vehicleMove(u, gx, gy, dt, speed){
     }
     const dx = wp.x - u.x, dy = wp.y - u.y, dd = Math.hypot(dx, dy) || 1;
     const step = Math.min(dd, speed*TILE*dt);
-    u.x += dx/dd*step; u.y += dy/dd*step;
-    u.dir = { x: dx/dd, y: dy/dd };
+    const tp = trafficStep(u, u.x + dx/dd*step, u.y + dy/dd*step, dx/dd, dy/dd, step, dt);
+    if (tp.wait) return;                                   // someone has the road: hold (the vehicle's own stall logic copes)
+    u.x = tp.x; u.y = tp.y;
+    if (!tp.back) u.dir = tp.dir || { x: dx/dd, y: dy/dd };
 }
 // ---- Healing queue: anyone at or under HEAL_FLAG of their health is "in the queue" (red cross over their head).  Badly hurt officers walk back to the
 // station and are treated there (progress bar, costs supplies); the ambulance treats the rest in the field for free and goes out by itself.
@@ -3871,7 +3961,7 @@ function updateHealHud(dt){
 const FIRE_IGNITE_HP = 0.72, FIRE_GROW = 0.022, FIRE_BURN_DMG = 0.0065, FIRE_SPREAD_GAP = TILE * 3;
 const FIRE_LIFE_MIN = 70, FIRE_LIFE_MAX = 110;
 const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 100, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
-const FE_CELL = 140, FE_SCALE = (TILE * 3.6) / 103;
+const FE_CELL = 160, FE_SCALE = (TILE * 4.4) / 142.5;    // 48-frame turning sheet (7 columns of 160px)
 function rectDist(px, py, b) {
     const x = b.x0 * TILE, y = b.y0 * TILE, w = b.wT * TILE, h = b.hT * TILE;
     return Math.hypot(Math.max(x - px, 0, px - (x + w)), Math.max(y - py, 0, py - (y + h)));
@@ -3943,6 +4033,165 @@ function fireHome() {
     }
     return { x: (BASE_TILE_X - 3) * TILE, y: (BASE_TILE_Y + 2.2) * TILE, station: false };
 }
+
+// ===== Fire crew: water-cannon support =====
+// The fire engine now backs the police line.  It drives up behind the syndicate, three firefighters climb out and, with the roof monitor, hose the
+// zombies back so the officers get a moment to re-form.  It cannot hold them for long: each hose only reaches so many zombies, the tank drains,
+// pressure falls as it empties, and the big ones (brutes, tanks, hounds) soak up less and break through after a few seconds.
+const FE_PUSH_RANGE = TILE * 8, HOSE_MAX = 6, HOSE_USE = 1.3, CREW_N = 3, CREW_SPEED = 3.4, CREW_HP = 60, PUSH_BASE = 4.4 * TILE;
+const PUSH_RES = { walker:1, runner:1.2, spitter:1, screamer:1.2, hound:2.0, brute:3.2, tank:5.5 };       // how hard each kind is to shove
+const PUSH_BREAK = { walker:12, runner:9, spitter:12, screamer:10, hound:5, brute:3.6, tank:2.6 };         // seconds soaked before it breaks through
+function zombieThreat(){
+    const now = game.lastTime || 0;
+    if (game._thr !== undefined && now - (game._thrT || 0) < 400) return game._thr;
+    game._thrT = now; game._thr = null;
+    const offs = game.officers.filter(o => o.alive && o.state === 'active');
+    if (!offs.length) return null;
+    const list = [];
+    for (const z of game.zombies){
+        if (!z.alive || z.state === 'waiting' || z.beingDragged) continue;
+        let d = 1e9, oo = null;
+        for (const o of offs){ const dd = Math.hypot(o.x - z.x, o.y - z.y); if (dd < d){ d = dd; oo = o; } }
+        if (d < TILE*13) list.push({ z, d, o: oo });
+    }
+    if (list.length < 3) return null;
+    list.sort((a, b) => a.d - b.d);
+    const front = list.slice(0, 8);
+    let cx = 0, cy = 0; for (const f of front){ cx += f.z.x; cy += f.z.y; } cx /= front.length; cy /= front.length;
+    let o = front[0].o, bd = 1e9;
+    for (const f of front){ const dd = Math.hypot(f.o.x - cx, f.o.y - cy); if (dd < bd){ bd = dd; o = f.o; } }
+    const ux0 = cx - o.x, uy0 = cy - o.y, ud = Math.hypot(ux0, uy0) || 1;
+    game._thr = { cx, cy, ox: o.x, oy: o.y, ux: ux0/ud, uy: uy0/ud, count: list.length, d: ud };
+    return game._thr;
+}
+function zombiesNear(x, y, r){
+    const offs = game.officers.filter(o => o.alive && o.state === 'active'), out = [];
+    for (const z of game.zombies){
+        if (!z.alive || z.state === 'waiting' || z.beingDragged) continue;
+        if (Math.hypot(z.x - x, z.y - y) > r) continue;
+        let d = 1e9; for (const o of offs){ const dd = Math.hypot(o.x - z.x, o.y - z.y); if (dd < d) d = dd; }
+        z._lineD = d; out.push(z);
+    }
+    return out;
+}
+function applyPush(z, ax, ay, pressure, dist, range, dt){
+    z._wetT = 1.1;
+    if (z._brk > 0) return;                                           // already broken through: shrugs the water off
+    const res = PUSH_RES[z.kind] || 1, fall = 1 - 0.5 * (dist / range);
+    const sp = PUSH_BASE * pressure * fall / res;
+    z._kb = { x: ax*sp, y: ay*sp };
+    z._soak = (z._soak || 0) + dt * (1.7 - pressure);                // soaks up faster as pressure drops
+    const thr = (PUSH_BREAK[z.kind] || 10) * (1 - Math.min(0.45, ((game.waveNumber || 1) - 1) * 0.03));
+    if (z._soak > thr){
+        z._brk = 4 + Math.random()*2; z._soak = 0; z._kb = null;
+        const now = game.lastTime || 0;
+        if ((z.kind === 'brute' || z.kind === 'tank' || z.kind === 'hound') && now - (game._breakMsgT || -1e9) > 6000){
+            game._breakMsgT = now;
+            pushMsg({ text: ':skull: A ' + (ZOMBIE_TYPES[z.kind] ? ZOMBIE_TYPES[z.kind].name.toLowerCase() : 'big one') + ' breaks through the water!', cls: 'alert', ttl: 2600, key: 'wbreak' });
+        }
+    }
+}
+function hosePush(h, cand, pressure, dt){
+    let best = null, bs = 1e9;
+    for (const z of cand){
+        const d = Math.hypot(z.x - h.x, z.y - h.y);
+        if (d > h.range || d < TILE*0.5) continue;
+        const sc = (z._lineD || 0) + d*0.15;                         // go for whatever is closest to our officers
+        if (sc < bs){ bs = sc; best = z; }
+    }
+    if (!best){ h.aimX = undefined; return false; }
+    const dx = best.x - h.x, dy = best.y - h.y, dd = Math.hypot(dx, dy) || 1, ax = dx/dd, ay = dy/dd;
+    const reach = Math.min(h.range, dd + TILE*1.2);
+    h.ax = ax; h.ay = ay; h.aimX = h.x + ax*reach; h.aimY = h.y + ay*reach;
+    const hit = [];
+    for (const z of cand){
+        const vx = z.x - h.x, vy = z.y - h.y, along = vx*ax + vy*ay;
+        if (along < TILE*0.4 || along > h.range) continue;
+        if (Math.abs(vx*ay - vy*ax) > TILE*0.8 + along*0.36) continue;
+        hit.push({ z, along });
+    }
+    hit.sort((a, b) => a.along - b.along);
+    for (let i = 0; i < hit.length && i < HOSE_MAX; i++) applyPush(hit[i].z, ax, ay, pressure, hit[i].along, h.range, dt);
+    return true;
+}
+class Firefighter {
+    constructor(engine, i){
+        this.engine = engine; this.i = i; this.look = (i + ((engine.crewSeed || 0) | 0)) % 5;
+        const r = engine.rearPoint(i);
+        this.x = r.x; this.y = r.y; this.alive = true; this.state = 'out'; this.face = 1; this.hp = CREW_HP;
+        this.gaitPhase = Math.random()*4; this.moving = false; this.ready = false; this.spot = null; this.spotT = 0; this.aimX = undefined;
+    }
+    spotFor(th){
+        const sp = (this.i - (CREW_N - 1)/2) * TILE * 1.7;
+        let x = th.ox - th.ux*TILE*0.9 - th.uy*sp, y = th.oy - th.uy*TILE*0.9 + th.ux*sp;      // just behind the front rank, so the line shields them
+        if (!isValidPosition(x, y)){ const n = nearestRoadNode(x, y); if (n){ x = n.x*TILE; y = n.y*TILE; } }
+        return { x, y };
+    }
+    update(dt, th){
+        const e = this.engine;
+        if (this.hp <= 0){ this.alive = false; return; }
+        if (this.hp < CREW_HP*0.3) this.retreat = true;                // badly hurt: back to the engine
+        let gx, gy;
+        if (e.state === 'pushing' && th && !this.retreat){
+            this.spotT -= dt;
+            if (!this.spot || this.spotT <= 0){ this.spot = this.spotFor(th); this.spotT = 0.6; }
+            gx = this.spot.x; gy = this.spot.y;
+        } else { this.state = 'back'; this.ready = false; const r = e.rearPoint(this.i); gx = r.x; gy = r.y; }
+        const dx = gx - this.x, dy = gy - this.y, dd = Math.hypot(dx, dy);
+        this.moving = dd > 3;
+        if (this.moving){
+            const st = Math.min(dd, CREW_SPEED*TILE*dt);
+            const nx = this.x + dx/dd*st, ny = this.y + dy/dd*st;
+            this.x = nx; this.y = ny; this.gaitPhase += dt*9;
+            if (Math.abs(dx) > 1.5) this.face = dx > 0 ? 1 : -1;
+        } else if (this.state === 'back'){ this.alive = false; return; }
+        else { this.state = 'spraying'; }
+        this.ready = !this.moving && this.state === 'spraying';
+        if (this.aimX !== undefined) this.face = this.aimX >= this.x ? 1 : -1;
+        for (const z of game.zombies){                                 // a zombie that gets this close can hurt them
+            if (!z.alive || z.state === 'waiting') continue;
+            if (Math.hypot(z.x - this.x, z.y - this.y) < TILE*1.3 && !(z._wetT > 0 && !(z._brk > 0))) this.hp -= z.def.damage * 0.12 * dt;
+        }
+    }
+    draw(ctx){
+        if (!this.alive) return;
+        const sx = this.x - game.camera.x, sy = this.y - game.camera.y;
+        if (sx < -40 || sy < -40 || sx > game.width + 40 || sy > game.height + 40) return;
+        const e = this.engine, rp = e.rearPoint(this.i);
+        ctx.strokeStyle = 'rgba(214,170,40,0.85)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(rp.x - game.camera.x, rp.y - game.camera.y - 3);
+        ctx.quadraticCurveTo((rp.x + this.x)/2 - game.camera.x, (rp.y + this.y)/2 - game.camera.y + 5, sx, sy - 5); ctx.stroke();
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(sx, sy + 6, 7, 3, 0, 0, Math.PI*2); ctx.fill();
+        const img = assets['fire_crew_sheet'];
+        if (img){
+            const col = this.moving ? 5 + (Math.floor(this.gaitPhase) % 5) : 0;
+            ctx.save(); ctx.translate(sx, sy); if (this.face < 0) ctx.scale(-1, 1);
+            const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(img, col*64, this.look*64, 64, 64, -13, -23, 32, 32);
+            ctx.imageSmoothingEnabled = smooth; ctx.restore();
+        }
+        drawHpBar(ctx, sx, sy - 24, this.hp, CREW_HP, '#ffb84a');
+        if (this.aimX !== undefined && this.ready) drawHoseJet(ctx, sx + this.face*7, sy - 9, this.aimX - game.camera.x, this.aimY - game.camera.y, this.i);
+    }
+}
+function drawHoseJet(ctx, x0, y0, x1, y1, seed){
+    const tt = (game.lastTime || 0)/1000;
+    const mx = (x0 + x1)/2, my = (y0 + y1)/2 - Math.min(12, Math.hypot(x1 - x0, y1 - y0)*0.15);
+    ctx.save(); ctx.strokeStyle = 'rgba(190,225,255,0.55)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1); ctx.stroke();
+    for (let i = 0; i < 12; i++){
+        const u = (tt*2.6 + i/12 + (seed || 0)*0.23) % 1;
+        const qx = (1-u)*(1-u)*x0 + 2*(1-u)*u*mx + u*u*x1, qy = (1-u)*(1-u)*y0 + 2*(1-u)*u*my + u*u*y1;
+        ctx.fillStyle = 'rgba(235,247,255,' + (0.5 + 0.4*(1-u)).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(qx, qy, 0.9 + 1.2*(1-u), 0, Math.PI*2); ctx.fill();
+    }
+    for (let i = 0; i < 6; i++){                                       // splash where it lands
+        const a = tt*7 + i*0.9, r = 3 + 5*((tt*3 + i*0.37) % 1);
+        ctx.fillStyle = 'rgba(225,242,255,' + (0.5*(1 - (r - 3)/5)).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(x1 + Math.cos(a)*r, y1 + Math.sin(a)*r*0.7, 1.5, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+}
 class FireEngineVehicle {
     constructor() {
         const home = fireHome();
@@ -3951,6 +4200,32 @@ class FireEngineVehicle {
         this.alive = true; this.state = 'responding'; this.idle = 0; this.pickT = 0;
         this.target = null; this.water = FE_TANK; this.lightPhase = Math.random() * 10;
         this.moving = false; this._stall = 0; this.aim = 0; this.spraying = false;
+        this.crew = []; this.packT = 0; this.crewSeed = Math.floor(Math.random()*5); this.threatSeen = 0; this.lastTh = null; this.pushT = 0; this.noThreatT = 0; this.hoses = []; this._cand = null; this._tgtT = 0;
+    }
+    rearPoint(i) {                                                      // the crew door at the back of the engine
+        const ca = Math.cos(this.angle), sa = Math.sin(this.angle), side = (i - (CREW_N - 1)/2) * TILE * 0.45;
+        return { x: this.x - ca*TILE*1.7 - sa*side, y: this.y - sa*TILE*1.7*0.85 + ca*side*0.85 };
+    }
+    deployCrew() { this.crew = []; for (let i = 0; i < CREW_N; i++) this.crew.push(new Firefighter(this, i)); this.packT = 0; }
+    pushGoal(th) {                                                      // a spot on the road just behind the police line
+        const px = th.ox - th.ux*TILE*2.5, py = th.oy - th.uy*TILE*2.5, n = nearestRoadNode(px, py);
+        return n ? { x: n.x*TILE, y: n.y*TILE } : { x: px, y: py };
+    }
+    pushWork(dt) {
+        const hoses = [{ x: this.x, y: this.y, range: FE_PUSH_RANGE, mon: true }];
+        for (const c of this.crew) if (c.alive && c.ready) hoses.push({ x: c.x, y: c.y, range: TILE*6.5, crew: c });
+        const pressure = Math.max(0.3, Math.min(1, this.water / FE_TANK + 0.15));
+        this._tgtT -= dt;
+        if (this._tgtT <= 0 || !this._cand){ this._tgtT = 0.3; this._cand = zombiesNear(this.x, this.y, FE_PUSH_RANGE + TILE*7); }
+        let used = 0;
+        for (const h of hoses){
+            const on = hosePush(h, this._cand, pressure, dt);
+            if (on) used++;
+            if (h.crew) { h.crew.aimX = h.aimX; h.crew.aimY = h.aimY; }
+        }
+        this.hoses = hoses;
+        this.water = Math.max(0, this.water - HOSE_USE*used*dt);
+        this.spraying = used > 0;
     }
     pickTarget() {
         let best = null, bestS = -1e9;
@@ -3971,13 +4246,36 @@ class FireEngineVehicle {
         this.lightPhase += dt;
         const px = this.x, py = this.y;
         const home = fireHome();
-        this.spraying = false;
+        this.spraying = false; this.hoses = [];
+        let th = zombieThreat();
+        if (th) { this.lastTh = th; this.threatSeen = 6; } else if (this.threatSeen > 0) this.threatSeen -= dt;       // keep heading for the line a few seconds after the last zombie drops
+        const thHeld = th || (this.threatSeen > 0 && this.state === 'responding' ? this.lastTh : null);
+        if (this.crew.length) {
+            for (const c of this.crew) c.update(dt, th);
+            if (!this.crew.some(c => c.alive)) this.crew = [];
+            else if (this.state !== 'pushing') {                         // wait while the crew pack up and climb back aboard
+                this.packT += dt;
+                if (this.packT < 9) { this.moving = false; return; }
+                for (const c of this.crew) c.alive = false;
+                this.crew = [];
+            } else this.packT = 0;
+        }
         if (this.state === 'responding' || this.state === 'spraying') {
             this.pickT -= dt;
             if (this.pickT <= 0 || !this.target || !(this.target.fire > 0) || !this.target.alive) { this.pickT = 0.8; this.target = this.pickTarget(); }
         }
         if (this.state === 'responding') {
-            if (!this.target) {
+            if (thHeld && this.water > FE_TANK * 0.25) {                   // zombies are pressing a syndicate: back the line up
+                this.idle = 0;
+                const g = this.pushGoal(thHeld);
+                vehicleMove(this, g.x, g.y, dt, FE_SPEED);
+                const dl = Math.hypot(thHeld.cx - this.x, thHeld.cy - this.y);
+                this._stall = this.moving ? 0 : this._stall + dt;
+                if (dl < FE_PUSH_RANGE * 0.8 || (this._stall > 1 && dl < FE_PUSH_RANGE * 1.4) || Math.hypot(g.x - this.x, g.y - this.y) < TILE*1.5) {
+                    this.state = 'pushing'; this.pushT = 0; this.noThreatT = 0; this._stall = 0; this.deployCrew();
+                    pushMsg({ text: ':firetruck: Fire crew hosing the horde back.', cls: 'good', ttl: 2400, key: 'fpush' });
+                }
+            } else if (!this.target) {
                 this.idle += dt;
                 if (this.idle > 2.5) this.state = 'returning';
             } else {
@@ -3988,6 +4286,14 @@ class FireEngineVehicle {
                 this._stall = this.moving ? 0 : this._stall + dt;
                 if (d < FE_RANGE * 0.55 || (d < FE_RANGE * 0.9 && (this._stall > 1 || Math.hypot(g.x - this.x, g.y - this.y) < TILE * 1.5))) { this.state = 'spraying'; this._stall = 0; }
             }
+        } else if (this.state === 'pushing') {
+            this.pushT += dt;
+            this.noThreatT = th ? 0 : this.noThreatT + dt;
+            if (this.water <= FE_TANK * 0.06 || this.pushT > 70) {
+                this.state = 'returning'; this.water = Math.max(0, this.water);
+                pushMsg({ text: ':firetruck: Fire engine out of water.', cls: 'alert', ttl: 2600, key: 'fewater' });
+            } else if (this.noThreatT > 3) { this.state = 'responding'; this.idle = 0; }
+            else this.pushWork(dt);
         } else if (this.state === 'spraying') {
             const t = this.target;
             if (!t || !(t.fire > 0) || !t.alive) { this.state = 'responding'; this.idle = 0; this.target = null; }
@@ -4023,7 +4329,7 @@ class FireEngineVehicle {
         if (sx < -140 || sy < -140 || sx > game.width + 140 || sy > game.height + 140) return;
         const sheet = assets['fe_sheet'];
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.beginPath(); ctx.ellipse(sx, sy + 7, TILE * 1.6, TILE * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(sx, sy + 9, TILE * 2.1, TILE * 0.95, 0, 0, Math.PI * 2); ctx.fill();
         if (sheet) {
             let deg = (this.angle * 180 / Math.PI) % 360; if (deg < 0) deg += 360;
             const fi = Math.round(deg / 7.5) % 48, col = fi % 7, row = (fi / 7) | 0;
@@ -4039,6 +4345,8 @@ class FireEngineVehicle {
             const bx = Math.max(t.x0 * TILE, Math.min(this.x, (t.x0 + t.wT) * TILE)), by = Math.max(t.y0 * TILE, Math.min(this.y, (t.y0 + t.hT) * TILE));
             const ix = bx + (t.x0 * TILE + t.wT * TILE / 2 - bx) * 0.25, iy = by + (t.y0 * TILE + t.hT * TILE / 2 - by) * 0.25;
             ax = ix - game.camera.x; ay = iy - game.camera.y; hasAim = true;
+        } else if (this.state === 'pushing' && this.hoses.length && this.hoses[0].aimX !== undefined) {      // roof monitor aims at the zombies
+            ax = this.hoses[0].aimX - game.camera.x; ay = this.hoses[0].aimY - game.camera.y; hasAim = true;
         }
         const ang = Math.atan2(ay - nzy, ax - nzx);
         ctx.fillStyle = '#4a4f5c'; ctx.beginPath(); ctx.arc(nzx, nzy, 3.2, 0, Math.PI * 2); ctx.fill();
@@ -4069,7 +4377,7 @@ class FireEngineVehicle {
         // blue beacons
         const flash = Math.sin(this.lightPhase * 11) > 0;
         const fx = Math.cos(this.angle), fy = Math.sin(this.angle), qx = -fy, qy = fx;
-        const lx = sx + fx * TILE * 0.55 + qx * (flash ? 1 : -1) * 4, ly = sy - 5 + fy * TILE * 0.55 + qy * (flash ? 1 : -1) * 4;
+        const lx = sx + fx * TILE * 1.7 + qx * (flash ? 1 : -1) * 3.5, ly = sy - 8 + (fy * TILE * 1.7 + qy * (flash ? 1 : -1) * 3.5) * 0.85;
         const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, TILE * 1.4);
         g.addColorStop(0, 'rgba(140,195,255,0.95)'); g.addColorStop(0.35, 'rgba(40,110,255,0.45)'); g.addColorStop(1, 'rgba(0,60,255,0)');
         ctx.fillStyle = g; ctx.fillRect(lx - TILE * 1.4, ly - TILE * 1.4, TILE * 2.8, TILE * 2.8);
@@ -4086,7 +4394,7 @@ function deployFireEngine(auto) {
     auto = auto === true;
     if (game.fireEngine && game.fireEngine.alive) { if (!auto) showToast(':firetruck: The fire engine is already out.'); return; }
     if ((game.fireCooldown || 0) > 0) { if (!auto) showToast(':firetruck: Refilling — ' + Math.ceil(game.fireCooldown) + 's.'); return; }
-    if (!sceneryBuildings.some(b => b.alive && b.fire > 0)) { if (!auto) showToast(':firetruck: No fires right now.'); return; }
+    if (!sceneryBuildings.some(b => b.alive && b.fire > 0) && !zombieThreat()) { if (!auto) showToast(':firetruck: No fires or zombies to deal with.'); return; }
     game.fireEngine = new FireEngineVehicle();
     showToast(auto ? ':firetruck: Fire engine on its way.' : ':firetruck: Fire engine dispatched.');
     renderOptionsPanel();
@@ -4107,6 +4415,7 @@ function updateFireEngine(dt) {
     if (game.autoFireEngine !== false && game._autoFeT > 1 && !(game.fireEngine && game.fireEngine.alive) && !((game.fireCooldown || 0) > 0) ) {
         game._autoFeT = 0;
         if (sceneryBuildings.some(b => b.alive && b.fire >= FE_AUTO_MIN)) deployFireEngine(true);     // auto-deploy once a fire has taken hold
+        else if (game.waveState === 'active' && !game.gameOver) { const th = zombieThreat(); if (th && th.count >= 10 && th.d < TILE*9) deployFireEngine(true); }     // ...or when the horde is pressing a syndicate
     }
 }
 function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -4733,34 +5042,21 @@ class WaterCannonVehicle {
                 const ux = dx / (dist || 1), uy = dy / (dist || 1);
                 const nx = this.x + ux * step, ny = this.y + uy * step;
                 let moved = false;
-                // The other vehicle is in the way: go round it on the left (UK style); if there is no room, wait a moment.
-                let mx = nx, my = ny, giveWay = false;
-                const oth = this.otherVehicle();
-                if (oth){
-                    const hd = Math.atan2(uy, ux);
-                    const hitsNext = vehicleRectsOverlap(nx, ny, hd, oth.x, oth.y, oth.angle, 3);
-                    const hitsNow = vehicleRectsOverlap(this.x, this.y, this.angle, oth.x, oth.y, oth.angle, 3);
-                    const closer = Math.hypot(nx - oth.x, ny - oth.y) < Math.hypot(this.x - oth.x, this.y - oth.y);
-                    if (hitsNext && (!hitsNow || closer)){
-                        let found = false;
-                        for (const k of [1, -1]){
-                            const lx = uy * k, ly = -ux * k;
-                            const cx = this.x + lx * step * 0.9, cy = this.y + ly * step * 0.9;       // slide sideways first, then carry on past
-                            if (!isValidPosition(cx, cy) || !isRoadAt(cx, cy)) continue;
-                            if (vehicleRectsOverlap(cx, cy, hd, oth.x, oth.y, oth.angle, 3) && Math.hypot(cx - oth.x, cy - oth.y) < Math.hypot(this.x - oth.x, this.y - oth.y)) continue;
-                            mx = cx; my = cy; found = true; break;
-                        }
-                        if (!found){ giveWay = true; this.yieldT = (this.yieldT || 0) + dt; if (this.yieldT > 4) giveWay = false; }
-                    } else this.yieldT = Math.max(0, (this.yieldT || 0) - dt * 2);
+                // Other vehicles on the road (vans, ambulance, fire engine): swerve round, or the lower-priority one backs off.
+                let mx = nx, my = ny, giveWay = false, tpDir = null, backing = false;
+                {
+                    const tp = trafficStep(this, nx, ny, ux, uy, step, dt);
+                    if (tp.wait) giveWay = true; else { mx = tp.x; my = tp.y; tpDir = tp.dir || null; backing = !!tp.back; }
                 }
                 if (giveWay) { /* wait: the other vehicle has the road */ }
                 else if (isValidPosition(mx, my) && isRoadAt(mx, my)) { this.x = mx; this.y = my; moved = true; }
                 else if (isValidPosition(mx, this.y) && isRoadAt(mx, this.y)) { this.x = mx; moved = true; }
                 else if (isValidPosition(this.x, my) && isRoadAt(this.x, my)) { this.y = my; moved = true; }
                 if (moved) {
-                    this.targetAngle = Math.atan2(uy, ux);
+                    if (!backing) this.targetAngle = tpDir ? Math.atan2(tpDir.y, tpDir.x) : Math.atan2(uy, ux);
                     const after = Math.hypot(tx - this.x, ty - this.y);
-                    if (dist - after < 0.05) this.stuckTimer += dt;
+                    if (backing) { /* making room for another vehicle - not a stall */ }
+                    else if (dist - after < 0.05) this.stuckTimer += dt;
                     else this.stuckTimer = Math.max(0, this.stuckTimer - dt * 2);
                 } else if (!giveWay) {
                     this.stuckTimer += dt;
@@ -5128,7 +5424,7 @@ function drawRubberGunnerFigure(ctx, vehicle, pos) {
     ctx.save();
     ctx.scale(face, 1);
     ctx.drawImage(img, 0, 0, 64, 64, -24, -42, 48, 48);             // body: never rotates
-    ctx.translate(-0.75, -20.25);                                    // shoulder
+    ctx.translate(-0.75, -24.5);                                     // shoulder
     ctx.rotate(ang);
     ctx.drawImage(img, armCol * 64, 0, 64, 64, -13.5, -24, 48, 48);   // arms + launcher swing round the shoulder
     ctx.restore();
@@ -7233,7 +7529,7 @@ function render(){
     game.k9s.forEach(k => { if (k.alive) all.push(k); });
     game.commanders.forEach(c => { if (c.alive) all.push(c); });
     if (game.ambulance && game.ambulance.alive) all.push(game.ambulance);
-    if (game.fireEngine && game.fireEngine.alive) all.push(game.fireEngine);
+    if (game.fireEngine && game.fireEngine.alive) { all.push(game.fireEngine); for (const c of game.fireEngine.crew || []) if (c.alive) all.push(c); }
     for (const w of wreckVehicles) all.push(w);
     all.sort((a, b) => a.y - b.y);
     all.forEach(u => u.draw(ctx));

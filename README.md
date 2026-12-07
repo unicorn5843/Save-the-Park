@@ -47,3 +47,12 @@ Save the Park game
 - **Herding**: a wall, box or wedge that walks forward along a street pushes the peaceful crowd in front of it. The longer it goes on, the faster the crowd's mood climbs.
 - **Giving up** is now per rioter. When one gives up, fit mates nearby may change their minds, join another group, or go round another way. A beaten night no longer sends everyone home at once.
 - **All-out riot every 10th night**: no protesters, bigger numbers, three goals (wreck the station, hunt the officers, wreck buildings) split between the groups. Rioters never give up, they fall back and regroup. **Petrol bombers** hang back, make a bomb, then run through the crowd. The commander (or an officer) shouts "PETROL BOMBERS!", the line opens, rioters pour through the gap. Each bomb takes out one unit and leaves two or three more nearly dead. A test-panel button jumps straight to the next all-out night.
+
+## Unit art + fire service (Dec 2026)
+- **Skins:** js/skins.js holds two looks only, Police and Knights. Unit sheets are 640x1024 (64px cells; columns = idle, 4 walk, 5 run).
+  Rows: 0 shield officer (POLICE), 1 arrest officer, 2 K9 handler, 3 shield officer (HEDDLU), 4 commander, 5 tear-gas officer, 6-13 repair crew, 14-15 women officers (POLICE/HEDDLU).
+- **Shooters:** assets/units/gunner_sheet.png (body = SWAT officer without a weapon; the launcher/arms are separate cells).
+- **Fire engine:** assets/map/vehicles/fire_engine_sheet.png (48 turning angles, 7 columns of 160px; worn copy in assets/zombie/vehicles/).
+- **Fire crew:** assets/units/fire_crew_sheet.png (also copied to assets/zombie/units/). Main game: the crew put building fires out. Zombie game: the crew and roof monitor hose zombies back.
+- **Traffic:** all emergency vehicles share trafficStep() (swerve, back off, never jam for more than ~5s).
+- **Fire station:** the building art is the new station design with no parked trucks (assets/map/buildings/parks_v2.png at x=210,y=0 for the main game; assets/map/buildings/firestation_ruined.png for the zombie game). In the main game the engine bay shutters roll up when the engine is called out and drop again once it is clear (assets/map/buildings/firestation_doors.png, 6 frames).

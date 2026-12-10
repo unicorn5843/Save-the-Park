@@ -2450,6 +2450,12 @@
         return true;
     }
 
+    function lineOnRoad(x1, y1, x2, y2) {
+        if (!lineClearForOfficers(x1, y1, x2, y2)) return false;
+        const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (TILE * 0.4));
+        for (let k = 1; k <= n; k++) { const tx = Math.floor((x1 + (x2 - x1) * k / n) / TILE), ty = Math.floor((y1 + (y2 - y1) * k / n) / TILE); if (!MAPGEO.isRoad(tx, ty) && !MAPGEO.isSidewalk(tx, ty)) return false; }
+        return true;
+    }
     function smoothPath(startX, startY, points) {
         const clean = [];
         let px = startX, py = startY;
@@ -2464,7 +2470,7 @@
         while (i < clean.length) {
             let bestJ = i;
             for (let j = clean.length - 1; j >= i; j--) {
-                if (lineClearForOfficers(curX, curY, clean[j].x, clean[j].y)) {
+                if (lineOnRoad(curX, curY, clean[j].x, clean[j].y)) {
                     bestJ = j; break;
                 }
             }
@@ -4140,7 +4146,7 @@
     function routedMove(u, gx, gy, dt, speed) {
         let tx = gx, ty = gy;
         const direct = Math.hypot(gx - u.x, gy - u.y);
-        const useDirect = direct < TILE * 3 || lineClearForOfficers(u.x, u.y, gx, gy);
+        const useDirect = direct < TILE * 3 || lineOnRoad(u.x, u.y, gx, gy);
         if (useDirect) {
             u._route = null;
         } else {
@@ -5863,40 +5869,15 @@
         }
         return true;
     }
+    // Vehicles never stop for each other: they ease to their left (UK) and drive past.
     function trafficStep(u, nx, ny, ux, uy, step, dt) {
-        const now = game.lastTime || 0;
-        const others = trafficVehicles().filter(o => o !== u && !(u._ghost && u._ghost.who === o && u._ghost.until > now));
-        if (!others.length) return { x: nx, y: ny, wait: false };
-        const hd = Math.atan2(uy, ux);
-        const blocker = (x, y, h) => {
-            for (const o of others) {
-                if (!vehOverlapAt(u, x, y, h, o, 3)) continue;
-                // already touching and moving apart is fine - only stop things that are closing in
-                if (Math.hypot(x - o.x, y - o.y) >= Math.hypot(u.x - o.x, u.y - o.y) && vehOverlapAt(u, u.x, u.y, u.angle || hd, o, 3)) continue;
-                return o;
-            }
-            return null;
-        };
-        const b0 = blocker(nx, ny, hd);
-        if (!b0) { u._yT = Math.max(0, (u._yT || 0) - dt * 2); return { x: nx, y: ny, wait: false }; }
-        for (const a of [0.55, -0.55, 1.0, -1.0, 1.45, -1.45]) {          // swerve (left first, UK style)
-            const h = hd + a, tx = u.x + Math.cos(h) * step, ty = u.y + Math.sin(h) * step;
-            if (!isValidPosition(tx, ty) || !isRoadAt(tx, ty) || blocker(tx, ty, h)) continue;
-            u._yT = Math.max(0, (u._yT || 0) - dt);
-            return { x: tx, y: ty, wait: false, dir: { x: Math.cos(h), y: Math.sin(h) } };
+        for (const o of trafficVehicles()) {
+            if (o === u || !vehOverlapAt(u, nx, ny, Math.atan2(uy, ux), o, 3)) continue;
+            const tx = nx + uy * step * 0.6, ty = ny - ux * step * 0.6;
+            if (isValidPosition(tx, ty) && isRoadAt(tx, ty)) return { x: tx, y: ty, wait: false };
+            break;
         }
-        u._yT = (u._yT || 0) + dt;
-        if (u._tid === undefined) u._tid = Math.random();
-        if (b0._tid === undefined) b0._tid = Math.random();
-        const myP = vehPriority(u), oP = vehPriority(b0);
-        const iYield = myP < oP || (myP === oP && u._tid < b0._tid);
-        if (iYield && u._yT > 0.6) {                                          // back away from the blocker along the road
-            const bx = u.x - b0.x, by = u.y - b0.y, bd = Math.hypot(bx, by) || 1;
-            const tx = u.x + bx / bd * step * 0.7, ty = u.y + by / bd * step * 0.7;
-            if (isValidPosition(tx, ty) && isRoadAt(tx, ty) && !blocker(tx, ty, hd)) return { x: tx, y: ty, wait: false, back: true };
-        }
-        if (u._yT > 5) { u._ghost = { who: b0, until: now + 3000 }; u._yT = 0; }     // never stay jammed for good
-        return { x: u.x, y: u.y, wait: true };
+        return { x: nx, y: ny, wait: false };
     }
     function vehicleMove(u, gx, gy, dt, speed) {
         const moved = !u._vGoal || Math.hypot(u._vGoal.x - gx, u._vGoal.y - gy) > TILE * 3 || u._vVersion !== game.blockadeVersion;
@@ -6018,8 +5999,8 @@
     // and sprays it out.  Left alone a fire burns itself out after FIRE_LIFE seconds, but by then the building is badly damaged.
     const FIRE_IGNITE_HP = 0.72, FIRE_GROW = 0.022, FIRE_BURN_DMG = 0.0065, FIRE_SPREAD_GAP = TILE * 3;
     const FIRE_LIFE_MIN = 70, FIRE_LIFE_MAX = 110;
-    const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 100, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
-    const FE_CELL = 160, FE_SCALE = (TILE * 4.4) / 142.5;    // 48-frame turning sheet (7 columns of 160px); the truck is 142px long inside its cell
+    const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 250, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
+    const FE_CELL = 160, FE_SCALE = (TILE * 6.2) / 142.5;    // 48-frame turning sheet (7 columns of 160px); the truck is 142px long inside its cell
     function rectDist(px, py, b) {
         const x = b.x0 * TILE, y = b.y0 * TILE, w = b.wT * TILE, h = b.hT * TILE;
         return Math.hypot(Math.max(x - px, 0, px - (x + w)), Math.max(y - py, 0, py - (y + h)));
@@ -6263,7 +6244,7 @@
             if (sx < -140 || sy < -140 || sx > game.width + 140 || sy > game.height + 140) return;
             const sheet = assets['fe_sheet'];
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
-            ctx.beginPath(); ctx.ellipse(sx, sy + 9, TILE * 2.1, TILE * 0.95, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(sx, sy + 9, TILE * 2.9, TILE * 1.3, 0, 0, Math.PI * 2); ctx.fill();
             if (sheet) {
                 let deg = (this.angle * 180 / Math.PI) % 360; if (deg < 0) deg += 360;
                 const fi = Math.round(deg / 7.5) % 48, col = fi % 7, row = (fi / 7) | 0;
@@ -9959,22 +9940,12 @@
         const goalX = clamped.x, goalY = clamped.y;
         sy.goalX = goalX; sy.goalY = goalY;
 
-        const rawPts = [];
-        const start = nearestRoadNode(sy.commandX, sy.commandY);
-        const goal = nearestRoadNode(goalX, goalY);
-        if (start && goal) {
-            const path = findPathWeighted(start.id, goal.id, game.blockedEdges)
-                      || findPathWeighted(start.id, goal.id, null);
-            if (path) {
-                for (const id of path) {
-                    const n = getNode(id);
-                    if (n) rawPts.push({ x: n.x * TILE, y: n.y * TILE });
-                }
-            }
-        }
-        rawPts.push({ x: goalX, y: goalY });
-
-        sy.path = smoothPath(sy.commandX, sy.commandY, rawPts);
+        // follow the real road centre lines (same router the vehicles use), never a shortcut
+        const r = vehicleRoute(sy.commandX, sy.commandY, goalX, goalY), pts = [];
+        let lx = sy.commandX, ly = sy.commandY;
+        for (const p of (r ? r.slice(1) : [{ x: goalX, y: goalY }])) if (Math.hypot(p.x - lx, p.y - ly) > 4) { pts.push({ x: p.x, y: p.y }); lx = p.x; ly = p.y; }
+        if (r) { sy.goalX = r[r.length - 1].x; sy.goalY = r[r.length - 1].y; }
+        sy.path = pts;
         sy.pathIdx = 0;
         sy.pathVersion = game.blockadeVersion;
     }

@@ -1182,7 +1182,11 @@ let BUILDING_CATALOGUE = null;
 const BUILDING_MAX_HP = 1800;
 
 const ZONE_X_RES_MAX = 49, ZONE_X_BIZ_MAX = 76;
-function zoneAt(tx){ return tx <= ZONE_X_RES_MAX ? 'res' : (tx <= ZONE_X_BIZ_MAX ? 'biz' : 'ind'); }
+// A map can say which part of town a tile is in (MAP_DEF.zoneAt(tx, ty)); otherwise the column split is used.
+function zoneAt(tx, ty){
+    if (MAP_DEF && MAP_DEF.zoneAt) return MAP_DEF.zoneAt(tx, ty === undefined ? 40 : ty);
+    return tx <= ZONE_X_RES_MAX ? 'res' : (tx <= ZONE_X_BIZ_MAX ? 'biz' : 'ind');
+}
 const ZONES = {
     res:{ garden:1, sideGap:0.55, yard:['#2b4130','#2e4733','#283d2d'], gardenGround:['#2f4a34','#324f37','#2c4631'],
           alley:['#3a3d40','#3d4043'], minimap:'#26382a', minimapBld:'#3d5c44', roof:'#8a4a3a', wall:'#c9a27a' },
@@ -1193,8 +1197,16 @@ const ZONES = {
 };
 
 const ATLAS_TABLE = {"hospital":{"kind":"b","landmark":true,"zone":"res","wT":12,"hT":8,"src":"hospital","noflip":true,"x":0,"y":880,"w":192,"h":128},"school":{"kind":"b","landmark":true,"zone":"res","wT":10,"hT":7,"src":"school","noflip":true,"x":200,"y":880,"w":160,"h":112},"factory":{"kind":"b","landmark":true,"zone":"ind","wT":12,"hT":8,"src":"factory","noflip":true,"x":370,"y":880,"w":192,"h":128},"rb1_3":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb1","noflip":false,"x":740,"y":374,"w":48,"h":80},"rb1_3_v1":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb1","noflip":false,"x":790,"y":374,"w":48,"h":80},"rb1_4":{"kind":"b","zone":"biz","wT":4,"hT":7,"src":"rb1","noflip":false,"x":0,"y":146,"w":64,"h":112},"rb1_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":7,"src":"rb1","noflip":false,"x":66,"y":146,"w":64,"h":112},"rb2_4":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb2","noflip":false,"x":874,"y":472,"w":64,"h":64},"rb2_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb2","noflip":false,"x":940,"y":472,"w":64,"h":64},"rb2_5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb2","noflip":false,"x":840,"y":374,"w":80,"h":80},"rb2_5_v1":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb2","noflip":false,"x":922,"y":374,"w":80,"h":80},"rb3_3":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb3","noflip":true,"x":0,"y":472,"w":48,"h":80},"rb3_4":{"kind":"b","zone":"biz","wT":4,"hT":6,"src":"rb3","noflip":true,"x":180,"y":260,"w":64,"h":96},"rb4_4":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb4","noflip":false,"x":0,"y":554,"w":64,"h":64},"rb4_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb4","noflip":false,"x":66,"y":554,"w":64,"h":64},"rb4_5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb4","noflip":false,"x":50,"y":472,"w":80,"h":80},"rb4_5_v1":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb4","noflip":false,"x":132,"y":472,"w":80,"h":80},"rb5_8":{"kind":"b","zone":"biz","wT":8,"hT":5,"src":"rb5","noflip":false,"x":214,"y":472,"w":128,"h":80},"rb5_10":{"kind":"b","zone":"biz","wT":10,"hT":6,"src":"rb5","noflip":false,"x":246,"y":260,"w":160,"h":96},"rb6_10":{"kind":"b","zone":"biz","wT":10,"hT":6,"src":"rb6","noflip":false,"x":408,"y":260,"w":160,"h":96},"rb6_12":{"kind":"b","zone":"biz","wT":12,"hT":7,"src":"rb6","noflip":false,"x":132,"y":146,"w":192,"h":112},"rb7_3":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"rb7","noflip":false,"x":570,"y":260,"w":48,"h":96},"rb7_3_v1":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"rb7","noflip":false,"x":620,"y":260,"w":48,"h":96},"rb7_4":{"kind":"b","zone":"biz","wT":4,"hT":8,"src":"rb7","noflip":false,"x":328,"y":0,"w":64,"h":128},"rb7_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":8,"src":"rb7","noflip":false,"x":394,"y":0,"w":64,"h":128},"cb04_4":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"cb04","noflip":false,"x":344,"y":472,"w":64,"h":80},"cb04_5":{"kind":"b","zone":"biz","wT":5,"hT":6,"src":"cb04","noflip":false,"x":670,"y":260,"w":80,"h":96},"cb10_8":{"kind":"b","zone":"biz","wT":8,"hT":7,"src":"cb10","noflip":false,"x":326,"y":146,"w":128,"h":112},"cb10_10":{"kind":"b","zone":"biz","wT":10,"hT":8,"src":"cb10","noflip":false,"x":460,"y":0,"w":160,"h":128},"cb01_3":{"kind":"b","zone":"res","wT":3,"hT":7,"src":"cb01","noflip":false,"x":456,"y":146,"w":48,"h":112},"cb01_3_v1":{"kind":"b","zone":"res","wT":3,"hT":7,"src":"cb01","noflip":false,"x":506,"y":146,"w":48,"h":112},"cb01_4":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"cb01","noflip":false,"x":0,"y":0,"w":64,"h":144},"cb01_4_v1":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"cb01","noflip":false,"x":66,"y":0,"w":64,"h":144},"cb02_3":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"cb02","noflip":false,"x":410,"y":472,"w":48,"h":80},"cb02_3_v1":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"cb02","noflip":false,"x":460,"y":472,"w":48,"h":80},"cb02_4":{"kind":"b","zone":"res","wT":4,"hT":7,"src":"cb02","noflip":false,"x":556,"y":146,"w":64,"h":112},"cb02_4_v1":{"kind":"b","zone":"res","wT":4,"hT":7,"src":"cb02","noflip":false,"x":622,"y":146,"w":64,"h":112},"cb03_4":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb03","noflip":false,"x":510,"y":472,"w":64,"h":80},"cb03_4_v1":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb03","noflip":false,"x":576,"y":472,"w":64,"h":80},"cb03_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb03","noflip":false,"x":752,"y":260,"w":80,"h":96},"cb03_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb03","noflip":false,"x":834,"y":260,"w":80,"h":96},"cb03_6":{"kind":"b","zone":"res","wT":6,"hT":7,"src":"cb03","noflip":false,"x":688,"y":146,"w":96,"h":112},"cb03_6_v1":{"kind":"b","zone":"res","wT":6,"hT":7,"src":"cb03","noflip":false,"x":786,"y":146,"w":96,"h":112},"cb06_3":{"kind":"b","zone":"res","wT":3,"hT":4,"src":"cb06","noflip":false,"x":132,"y":554,"w":48,"h":64},"cb06_3_v1":{"kind":"b","zone":"res","wT":3,"hT":4,"src":"cb06","noflip":false,"x":182,"y":554,"w":48,"h":64},"cb06_4":{"kind":"b","zone":"res","wT":4,"hT":6,"src":"cb06","noflip":false,"x":916,"y":260,"w":64,"h":96},"cb06_4_v1":{"kind":"b","zone":"res","wT":4,"hT":6,"src":"cb06","noflip":false,"x":0,"y":374,"w":64,"h":96},"cb08_4":{"kind":"b","zone":"res","wT":4,"hT":4,"src":"cb08","noflip":false,"x":232,"y":554,"w":64,"h":64},"cb08_4_v1":{"kind":"b","zone":"res","wT":4,"hT":4,"src":"cb08","noflip":false,"x":298,"y":554,"w":64,"h":64},"cb08_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb08","noflip":false,"x":66,"y":374,"w":80,"h":96},"cb08_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb08","noflip":false,"x":148,"y":374,"w":80,"h":96},"cb09_4":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb09","noflip":false,"x":642,"y":472,"w":64,"h":80},"cb09_4_v1":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb09","noflip":false,"x":708,"y":472,"w":64,"h":80},"cb09_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb09","noflip":false,"x":230,"y":374,"w":80,"h":96},"cb09_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb09","noflip":false,"x":312,"y":374,"w":80,"h":96},"cb05_3":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"cb05","noflip":false,"x":774,"y":472,"w":48,"h":80},"cb05_3_v1":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"cb05","noflip":false,"x":824,"y":472,"w":48,"h":80},"cb05_4":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb05","noflip":false,"x":394,"y":374,"w":64,"h":96},"cb05_4_v1":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb05","noflip":false,"x":460,"y":374,"w":64,"h":96},"cb05_5":{"kind":"b","zone":"ind","wT":5,"hT":8,"src":"cb05","noflip":false,"x":622,"y":0,"w":80,"h":128},"cb05_5_v1":{"kind":"b","zone":"ind","wT":5,"hT":8,"src":"cb05","noflip":false,"x":704,"y":0,"w":80,"h":128},"cb05_6":{"kind":"b","zone":"ind","wT":6,"hT":9,"src":"cb05","noflip":false,"x":132,"y":0,"w":96,"h":144},"cb05_6_v1":{"kind":"b","zone":"ind","wT":6,"hT":9,"src":"cb05","noflip":false,"x":230,"y":0,"w":96,"h":144},"cb07_3":{"kind":"b","zone":"ind","wT":3,"hT":4,"src":"cb07","noflip":false,"x":364,"y":554,"w":48,"h":64},"cb07_3_v1":{"kind":"b","zone":"ind","wT":3,"hT":4,"src":"cb07","noflip":false,"x":414,"y":554,"w":48,"h":64},"cb07_4":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb07","noflip":false,"x":526,"y":374,"w":64,"h":96},"cb07_4_v1":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb07","noflip":false,"x":592,"y":374,"w":64,"h":96},"cb07_5":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"cb07","noflip":false,"x":884,"y":146,"w":80,"h":112},"cb07_5_v1":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"cb07","noflip":false,"x":0,"y":260,"w":80,"h":112},"cb07_6":{"kind":"b","zone":"ind","wT":6,"hT":8,"src":"cb07","noflip":false,"x":786,"y":0,"w":96,"h":128},"cb07_6_v1":{"kind":"b","zone":"ind","wT":6,"hT":8,"src":"cb07","noflip":false,"x":884,"y":0,"w":96,"h":128},"cb08i_5":{"kind":"b","zone":"ind","wT":5,"hT":6,"src":"cb08i","noflip":false,"x":658,"y":374,"w":80,"h":96},"cb08i_6":{"kind":"b","zone":"ind","wT":6,"hT":7,"src":"cb08i","noflip":false,"x":82,"y":260,"w":96,"h":112}};
-Object.assign(ATLAS_TABLE, {"z_firestation":{"kind":"b","zone":"biz","zones":["biz","res","ind"],"noEdge":true,"wT":8,"hT":7,"src":"z_firestation","noflip":true,"x":0,"y":0,"w":128,"h":112,"file":"zfire","min":1,"max":1,"boost":1}});   // the (ruined) fire station: assets/map/buildings/firestation_ruined.png
+Object.assign(ATLAS_TABLE, {"townhall":{"kind":"b","zone":"biz","wT":12,"hT":8,"src":"tm_townhall","noflip":true,"x":0,"y":0,"w":192,"h":128,"file":"town_atlas","landmark":true},"library":{"kind":"b","zone":"biz","wT":10,"hT":7,"src":"tm_library","noflip":true,"x":194,"y":0,"w":160,"h":112,"file":"town_atlas","landmark":true},"tm_shop3a":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":356,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3b":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":406,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3c":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":456,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3d":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"tm_shop3","noflip":false,"x":506,"y":0,"w":48,"h":96,"file":"town_atlas"},"tm_shop4a":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"tm_shop4","noflip":false,"x":556,"y":0,"w":64,"h":80,"file":"town_atlas"},"tm_shop4b":{"kind":"b","zone":"biz","wT":4,"hT":6,"src":"tm_shop4","noflip":false,"x":622,"y":0,"w":64,"h":96,"file":"town_atlas"},"tm_shop5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"tm_shop5","noflip":false,"x":688,"y":0,"w":80,"h":80,"file":"town_atlas"},"tm_pub":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"tm_pub","noflip":false,"x":770,"y":0,"w":64,"h":80,"file":"town_atlas"},"tm_bank":{"kind":"b","zone":"biz","wT":5,"hT":6,"src":"tm_bank","noflip":false,"x":836,"y":0,"w":80,"h":96,"file":"town_atlas"},"tm_office":{"kind":"b","zone":"biz","wT":5,"hT":7,"src":"tm_office","noflip":false,"x":918,"y":0,"w":80,"h":112,"file":"town_atlas"},"tm_dept":{"kind":"b","zone":"biz","wT":8,"hT":6,"src":"tm_dept","noflip":false,"x":0,"y":130,"w":128,"h":96,"file":"town_atlas"},"tm_cafe3":{"kind":"b","zone":"biz","wT":3,"hT":4,"src":"tm_cafe","noflip":false,"x":130,"y":130,"w":48,"h":64,"file":"town_atlas"},"tm_terr4a":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"tm_terr","noflip":false,"x":180,"y":130,"w":64,"h":80,"file":"town_atlas"},"tm_terr4b":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"tm_terr","noflip":false,"x":246,"y":130,"w":64,"h":80,"file":"town_atlas"},"tm_terr6":{"kind":"b","zone":"res","wT":6,"hT":5,"src":"tm_terr","noflip":false,"x":312,"y":130,"w":96,"h":80,"file":"town_atlas"},"tm_terr3":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"tm_terr","noflip":false,"x":410,"y":130,"w":48,"h":80,"file":"town_atlas"}});
+Object.assign(ATLAS_TABLE, {"v2_ice_cream":{"kind":"b","zone":"biz","wT":7,"hT":13,"src":"v2_ice","noflip":true,"x":0,"y":0,"w":112,"h":208,"file":"city_v2","boost":3,"max":2},"v2_bakery":{"kind":"b","zone":"biz","wT":7,"hT":14,"src":"v2_bakery","noflip":true,"x":114,"y":0,"w":112,"h":224,"file":"city_v2","boost":3,"max":2},"v2_market":{"kind":"b","zone":"biz","wT":7,"hT":7,"src":"v2_market","noflip":true,"x":228,"y":0,"w":112,"h":112,"file":"city_v2","boost":3,"max":3},"v2_flats_a":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":342,"y":0,"w":96,"h":154,"file":"city_v2","boost":3},"v2_yellow_a":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":440,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_brown_a":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":570,"y":0,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_yellow_b":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":684,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_yellow_c":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":814,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_yellow_d":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":0,"y":226,"w":128,"h":154,"file":"city_v2","boost":3},"v2_brown_b":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":130,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_brown_c":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":244,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_brown_d":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":358,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_flats_b":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":472,"y":226,"w":96,"h":154,"file":"city_v2","boost":3},"v2_flats_c":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":570,"y":226,"w":96,"h":154,"file":"city_v2","boost":3},"v2_n_flats_a_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":668,"y":226,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_a_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":718,"y":226,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_a_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":768,"y":226,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_a_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":834,"y":226,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_brown_a_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":900,"y":226,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_a_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":0,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_yellow_b_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":66,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_b_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":132,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_c_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":198,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_c_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":264,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_d_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":330,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_d_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":396,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_brown_b_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":462,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_b_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":528,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_c_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":594,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_c_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":660,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_d_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":726,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_d_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":792,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_flats_b_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":858,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_b_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":908,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_c_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":958,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_c_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":0,"y":538,"w":48,"h":154,"file":"city_v2","boost":3},"v2_h_brick_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_0","noflip":true,"x":50,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_0","noflip":true,"x":116,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":9,"src":"v2h_brick_0","noflip":true,"x":182,"y":538,"w":48,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":9,"src":"v2h_brick_0","noflip":true,"x":232,"y":538,"w":48,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_1","noflip":true,"x":282,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_1","noflip":true,"x":348,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_2_64_brown":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_2","noflip":true,"x":414,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_2_64_slate":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_2","noflip":true,"x":480,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats_0","noflip":true,"x":546,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats_0","noflip":true,"x":612,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats_0","noflip":true,"x":678,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats_0","noflip":true,"x":728,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_0","noflip":true,"x":778,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_0","noflip":true,"x":844,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel_0","noflip":true,"x":910,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel_0","noflip":true,"x":960,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_1","noflip":true,"x":0,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_1","noflip":true,"x":66,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_0","noflip":true,"x":132,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_0","noflip":true,"x":198,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn_0","noflip":true,"x":264,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn_0","noflip":true,"x":314,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_1","noflip":true,"x":364,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_1","noflip":true,"x":430,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":496,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":562,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":628,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":678,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_1","noflip":true,"x":728,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_1","noflip":true,"x":794,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":860,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":926,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":0,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":50,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_1","noflip":true,"x":100,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_1","noflip":true,"x":166,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":232,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":298,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":364,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":414,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_1","noflip":true,"x":464,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_1","noflip":true,"x":530,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":596,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":662,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":728,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":778,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_1","noflip":true,"x":828,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_1","noflip":true,"x":894,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":960,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":0,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":66,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":116,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_1","noflip":true,"x":166,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_1","noflip":true,"x":232,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":298,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":364,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":430,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":480,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_shed_a":{"kind":"b","zone":"ind","wT":4,"hT":7,"src":"v2i_shed_a","noflip":true,"x":530,"y":954,"w":64,"h":112,"file":"city_v2","boost":3},"v2_shed_b":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"v2i_shed_b","noflip":true,"x":596,"y":954,"w":80,"h":112,"file":"city_v2","boost":3},"v2_shed_c":{"kind":"b","zone":"ind","wT":6,"hT":7,"src":"v2i_shed_c","noflip":true,"x":678,"y":954,"w":96,"h":112,"file":"city_v2","boost":3},"v2_shed_d":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"v2i_shed_d","noflip":true,"x":776,"y":954,"w":80,"h":112,"file":"city_v2","boost":3},"v2_shed_e":{"kind":"b","zone":"ind","wT":8,"hT":8,"src":"v2i_shed_e","noflip":true,"x":858,"y":954,"w":128,"h":128,"file":"city_v2","boost":3},"v2_shed_f":{"kind":"b","zone":"ind","wT":7,"hT":7,"src":"v2i_shed_f","noflip":true,"x":0,"y":1084,"w":112,"h":112,"file":"city_v2","boost":3},"v2_sh48_green":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48green","noflip":true,"x":114,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_green":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64green","noflip":true,"x":164,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_rust":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48rust","noflip":true,"x":230,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_rust":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64rust","noflip":true,"x":280,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_steel":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48steel","noflip":true,"x":346,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_steel":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64steel","noflip":true,"x":396,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_blue":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48blue","noflip":true,"x":462,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_blue":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64blue","noflip":true,"x":512,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_work_a":{"kind":"b","zone":"ind","wT":8,"hT":9,"src":"v2i_work_a","noflip":true,"x":578,"y":1084,"w":128,"h":154,"file":"city_v2","boost":3},"v2_work_b":{"kind":"b","zone":"ind","wT":8,"hT":9,"src":"v2i_work_b","noflip":true,"x":708,"y":1084,"w":128,"h":154,"file":"city_v2","boost":3}});
+Object.assign(ATLAS_TABLE, {"v2p_mansion":{"kind":"b","zone":"res","wT":13,"hT":15,"src":"v2p_mansion","noflip":true,"x":0,"y":0,"w":208,"h":240,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_firestation":{"kind":"b","zone":"biz","zones":["biz","res","ind"],"noEdge":true,"wT":8,"hT":7,"src":"v2p_firestation","noflip":true,"x":210,"y":0,"w":128,"h":112,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_park_formal":{"kind":"b","zone":"res","wT":13,"hT":10,"src":"v2p_park_formal","noflip":true,"x":340,"y":0,"w":208,"h":160,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play":{"kind":"b","zone":"res","wT":16,"hT":11,"src":"v2p_park_play","noflip":true,"x":0,"y":242,"w":256,"h":176,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play_s":{"kind":"b","zone":"res","wT":12,"hT":11,"src":"v2p_park_play_s","noflip":true,"x":258,"y":242,"w":192,"h":176,"file":"parks_v2","max":2,"boost":1}});
+for (const k of ['hospital', 'townhall', 'factory', 'school', 'library']) ATLAS_TABLE[k + '_old'] = Object.assign({}, ATLAS_TABLE[k]);
+Object.assign(ATLAS_TABLE, {"hospital":{"kind":"b","landmark":true,"zone":"res","wT":10,"hT":15,"src":"hospital","noflip":true,"x":0,"y":0,"w":160,"h":240,"file":"landmarks_v2","plotW":12},"townhall":{"kind":"b","landmark":true,"zone":"biz","wT":22,"hT":21,"src":"townhall","noflip":true,"x":162,"y":0,"w":352,"h":336,"file":"landmarks_v2","plotW":12},"factory":{"kind":"b","landmark":true,"zone":"ind","wT":12,"hT":8,"src":"factory","noflip":true,"x":0,"y":338,"w":192,"h":128,"file":"landmarks_v2","plotW":12}});
+
+Object.assign(ATLAS_TABLE, {"v2s_h3x4_0": {"kind": "b", "zone": "res", "wT": 3, "hT": 4, "src": "v2s_h3x4_0", "noflip": true, "x": 0, "y": 0, "w": 48, "h": 64, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h3x4_1": {"kind": "b", "zone": "res", "wT": 3, "hT": 4, "src": "v2s_h3x4_1", "noflip": true, "x": 50, "y": 0, "w": 48, "h": 64, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h3x4_2": {"kind": "b", "zone": "res", "wT": 3, "hT": 4, "src": "v2s_h3x4_2", "noflip": true, "x": 100, "y": 0, "w": 48, "h": 64, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x4_0": {"kind": "b", "zone": "res", "wT": 4, "hT": 4, "src": "v2s_h4x4_0", "noflip": true, "x": 150, "y": 0, "w": 64, "h": 64, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x4_1": {"kind": "b", "zone": "res", "wT": 4, "hT": 4, "src": "v2s_h4x4_1", "noflip": true, "x": 216, "y": 0, "w": 64, "h": 64, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x4_2": {"kind": "b", "zone": "res", "wT": 4, "hT": 4, "src": "v2s_h4x4_2", "noflip": true, "x": 282, "y": 0, "w": 64, "h": 64, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x6_0": {"kind": "b", "zone": "res", "wT": 4, "hT": 6, "src": "v2s_h4x6_0", "noflip": true, "x": 348, "y": 0, "w": 64, "h": 96, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x6_1": {"kind": "b", "zone": "res", "wT": 4, "hT": 6, "src": "v2s_h4x6_1", "noflip": true, "x": 414, "y": 0, "w": 64, "h": 96, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x6_2": {"kind": "b", "zone": "res", "wT": 4, "hT": 6, "src": "v2s_h4x6_2", "noflip": true, "x": 0, "y": 98, "w": 64, "h": 96, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x7_0": {"kind": "b", "zone": "res", "wT": 4, "hT": 7, "src": "v2s_h4x7_0", "noflip": true, "x": 66, "y": 98, "w": 64, "h": 112, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x7_1": {"kind": "b", "zone": "res", "wT": 4, "hT": 7, "src": "v2s_h4x7_1", "noflip": true, "x": 132, "y": 98, "w": 64, "h": 112, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h4x7_2": {"kind": "b", "zone": "res", "wT": 4, "hT": 7, "src": "v2s_h4x7_2", "noflip": true, "x": 198, "y": 98, "w": 64, "h": 112, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h5x6_0": {"kind": "b", "zone": "res", "wT": 5, "hT": 6, "src": "v2s_h5x6_0", "noflip": true, "x": 264, "y": 98, "w": 80, "h": 96, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h5x6_1": {"kind": "b", "zone": "res", "wT": 5, "hT": 6, "src": "v2s_h5x6_1", "noflip": true, "x": 346, "y": 98, "w": 80, "h": 96, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_h5x6_2": {"kind": "b", "zone": "res", "wT": 5, "hT": 6, "src": "v2s_h5x6_2", "noflip": true, "x": 428, "y": 98, "w": 80, "h": 96, "file": "city2_v2", "boost": 3, "zones": ["res", "biz"]}, "v2s_s3x4_green": {"kind": "b", "zone": "ind", "wT": 3, "hT": 4, "src": "v2s_s3x4_green", "noflip": true, "x": 0, "y": 212, "w": 48, "h": 64, "file": "city2_v2", "boost": 3}, "v2s_s3x4_blue": {"kind": "b", "zone": "ind", "wT": 3, "hT": 4, "src": "v2s_s3x4_blue", "noflip": true, "x": 50, "y": 212, "w": 48, "h": 64, "file": "city2_v2", "boost": 3}, "v2s_s4x6_green": {"kind": "b", "zone": "ind", "wT": 4, "hT": 6, "src": "v2s_s4x6_green", "noflip": true, "x": 100, "y": 212, "w": 64, "h": 96, "file": "city2_v2", "boost": 3}, "v2s_s4x6_blue": {"kind": "b", "zone": "ind", "wT": 4, "hT": 6, "src": "v2s_s4x6_blue", "noflip": true, "x": 166, "y": 212, "w": 64, "h": 96, "file": "city2_v2", "boost": 3}});      // small new-look houses (3x4, 4x4, 4x6, 4x7, 5x6) and sheds (3x4, 4x6)
+Object.assign(ATLAS_TABLE, {"school": {"kind": "b", "landmark": true, "zone": "res", "wT": 10, "hT": 8, "src": "school", "noflip": true, "x": 194, "y": 0, "w": 160, "h": 128, "file": "landmarks2_v2", "plotW": 10}, "library": {"kind": "b", "landmark": true, "zone": "biz", "wT": 10, "hT": 8, "src": "library", "noflip": true, "x": 356, "y": 0, "w": 160, "h": 128, "file": "landmarks2_v2", "plotW": 10}, "v2_hotel": {"kind": "b", "zone": "biz", "wT": 11, "hT": 10, "src": "v2_hotel", "noflip": true, "x": 0, "y": 146, "w": 176, "h": 160, "file": "landmarks2_v2", "min": 1, "max": 1, "boost": 1, "zones": ["biz", "res"]}, "v2_turbine": {"kind": "b", "zone": "ind", "wT": 4, "hT": 8, "src": "v2_turbine", "noflip": true, "x": 178, "y": 146, "w": 64, "h": 128, "file": "landmarks2_v2", "max": 2, "boost": 2}});      // new-look school, library, hotel and wind turbine (tools/make_landmarks2_v2.py)
 const STATION_ATLAS = { x:692, y:640, w:192, h:144 };
+const STATION_V2 = { x:0, y:0, w:192, h:144 };      // new-look police station (ruined copy), same place on the sheet as in the main game
 
 // Test mode is switched on in the main game's Settings (or with the button on this game's menu).
 // Both games read the same record, so one switch controls both.
@@ -1224,13 +1236,19 @@ const ASSET_PATHS = {
     gunner_sheet: 'assets/zombie/units/gunner_sheet.png',     // the two baton-round gunners (same art as the main game)
     k9_sheet: 'assets/zombie/units/k9_gsd_sheet.png',
     zombie_sheet: 'assets/zombie/units/zombie_sheet.png?v=4',
-    zombie_dir_sheet: 'assets/zombie/units/zombie_dir_sheet.png?v=4',   // zombies walking toward / away from you (front + back views)
+    zombie_dir_sheet: 'assets/zombie/units/zombie_dir_sheet.png?v=5',   // zombies walking toward / away from you (front + back views)
     hound_sheet: 'assets/zombie/units/zombie_hound_sheet.png',
     hound_dir_sheet: 'assets/zombie/units/zombie_hound_dir_sheet.png?v=4',   // hounds running toward / away from you (front + back views)
     amb_sheet: 'assets/zombie/vehicles/ambulance_sheet.png',
     fe_sheet: 'assets/zombie/vehicles/fire_engine_sheet.png',
     fire_crew_sheet: 'assets/zombie/units/fire_crew_sheet.png',     // firefighters on foot (idle, walk, run)
     zfire: 'assets/map/buildings/firestation_ruined.png',
+    city_v2: 'assets/map/buildings/city_v2_ruined.png',                // the main game's new-look buildings, ruined for the apocalypse (see tools/make_ruin.py)
+    city2_v2: 'assets/map/buildings/city2_v2_ruined.png',
+    landmarks_v2: 'assets/map/buildings/landmarks_v2_ruined.png',
+    landmarks2_v2: 'assets/map/buildings/landmarks2_v2_ruined.png',
+    parks_v2: 'assets/map/buildings/parks_v2_ruined.png',
+    town_atlas: 'assets/map/buildings/town_atlas_ruined.png',
     wc_sheet: 'assets/zombie/vehicles/water_cannon_sheet.png',
     wc_turret: 'assets/zombie/vehicles/water_cannon_turret.png',
     response_van_sheet: 'assets/zombie/vehicles/response_van_sheet.png',
@@ -1339,7 +1357,8 @@ function buildCatalogue(){
     for (const id in ATLAS_TABLE){
         const a = ATLAS_TABLE[id];
         if (a.kind !== 'b' || a.landmark) continue;       // hospital / school / factory sit on fixed plots from the map file
-        cat[a.zone].push({ id, wT:a.wT, hT:a.hT, src:a.src, noflip:!!a.noflip, max:a.max||0, min:a.min||0, boost:a.boost||1 });
+        const oldLook = !a.file;                           // buildings from the old tile-built sheet are used much less now (a.file marks the new-look sheets)
+        (a.zones || [a.zone]).forEach(zn => cat[zn].push({ id, wT:a.wT, hT:a.hT, src:a.src, noflip:!!a.noflip, max:a.max||0, min:a.min||0, boost:(a.boost||1) * (oldLook ? 0.02 : 1) }));
     }
     return cat;
 }
@@ -1399,11 +1418,18 @@ function placeSceneryBuildings(){
     };
     // Fixed plots first: the (abandoned, overgrown) hospital, school and factory from the map file.
     for (const lm of ((MAP_DEF && MAP_DEF.landmarks) || [])){
-        const a = ATLAS_TABLE[lm.type];
-        if (!a || lm.x < 0 || lm.x + a.wT > W || lm.y - a.hT + 1 < 0 || lm.y + 1 >= H) continue;
-        let fits = true;
-        for (let yy = lm.y - a.hT + 1; yy <= lm.y && fits; yy++) for (let xx = lm.x; xx < lm.x + a.wT; xx++) if (map[yy][xx] !== TILE_BLOCK){ fits = false; break; }
-        if (fits) commit({ id: lm.type, wT: a.wT, hT: a.hT, noflip: true }, lm.x, lm.y, zoneAt(lm.x));
+        // New-look landmarks can be bigger than the plot they replace. Keep the door where it was, and if the bigger one does not fit use the older, smaller picture.
+        const fitAt = (a) => {
+            if (!a) return null;
+            const x0 = lm.x + Math.round(((a.plotW || a.wT) - a.wT) / 2);
+            if (x0 < 0 || x0 + a.wT > W || lm.y - a.hT + 1 < 0 || lm.y + 1 >= H) return null;
+            for (let yy = lm.y - a.hT + 1; yy <= lm.y; yy++) for (let xx = x0; xx < x0 + a.wT; xx++) if (map[yy][xx] !== TILE_BLOCK || cityKind[yy*W+xx] === 1) return null;
+            return x0;
+        };
+        let id = lm.type, a = ATLAS_TABLE[id], x0 = fitAt(a);
+        if (x0 === null && ATLAS_TABLE[lm.type + '_old']) { id = lm.type + '_old'; a = ATLAS_TABLE[id]; x0 = fitAt(a); }
+        if (x0 === null) continue;
+        commit({ id, wT: a.wT, hT: a.hT, noflip: true }, x0, lm.y, zoneAt(x0, lm.y));
     }
     const landmarks = [];
     for (const zn of ['ind','biz','res']) for (const c of BUILDING_CATALOGUE[zn]){
@@ -1420,8 +1446,8 @@ function placeSceneryBuildings(){
                 for (let y = H-1; y >= c.hT-1; y--){
                     if (y + 1 >= H && ATLAS_TABLE[c.id] && ATLAS_TABLE[c.id].noEdge) continue;      // needs a real road in front of its doors
                     for (let x = 0; x + c.wT <= W; x++){
-                        const z = zoneAt(x);
-                        if (z !== zAllowed || zoneAt(x + c.wT - 1) !== z) continue;
+                        const z = zoneAt(x, y);
+                        if (z !== zAllowed || zoneAt(x + c.wT - 1, y) !== z) continue;
                         let ok = true, anchored = 0;
                         for (let i = 0; i < c.wT && ok; i++){
                             const bk = below(x+i, y);
@@ -1879,6 +1905,11 @@ function drawSceneryLayer(t){
     }
 }
 function drawStation(t){
+    const v2 = assets['landmarks2_v2'];
+    if (v2 && STATION_TW === 12 && STATION_TH === 9){
+        t.drawImage(v2, STATION_V2.x, STATION_V2.y, STATION_V2.w, STATION_V2.h, STATION_TX0 * TILE, STATION_TY0 * TILE, STATION_V2.w, STATION_V2.h);
+        return;
+    }
     const x0 = STATION_TX0*TILE, y0 = STATION_TY0*TILE;
     const img = assets['city_atlas'];
     if (img){
@@ -1887,6 +1918,74 @@ function drawStation(t){
     }
     t.fillStyle = '#3a2018'; t.fillRect(x0, y0+30, STATION_TW*TILE, STATION_TH*TILE - 30);
     t.fillStyle = '#0a1a3a'; t.fillRect(x0, y0+30, STATION_TW*TILE, 10);
+}
+// The apocalypse on the ground: cracked tarmac, potholes, oil and scorch marks, rubble, dried blood, weeds pushing up through the cracks
+// and along the pavements. Drawn once into the terrain picture (seeded, so the same map always decays the same way).
+function paintRoadDecay(t){
+    let seed = 90210;
+    const rr = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const GREEN = ['#46702c', '#58853a', '#35581f', '#6e9a48'];
+    const inMap = (x, y) => x >= 0 && y >= 0 && x < MAP_W && y < MAP_H;
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++){
+        const k = map[y][x];
+        const px = x * TILE, py = y * TILE;
+        if (k === TILE_ROAD){
+            // cracks
+            if (rr() < 0.07){
+                let cx = px + rr() * TILE, cy = py + rr() * TILE;
+                const dir = rr() * Math.PI * 2;
+                t.strokeStyle = 'rgba(14,12,12,0.62)'; t.lineWidth = 1;
+                t.beginPath(); t.moveTo(cx, cy);
+                for (let i = 0; i < 4 + ((rr() * 4) | 0); i++){
+                    cx += Math.cos(dir + (rr() - 0.5) * 1.3) * (2 + rr() * 3); cy += Math.sin(dir + (rr() - 0.5) * 1.3) * (2 + rr() * 3);
+                    t.lineTo(cx, cy);
+                }
+                t.stroke();
+                if (rr() < 0.5){ t.fillStyle = GREEN[(rr() * 4) | 0]; t.fillRect(Math.round(cx), Math.round(cy), 1, 1); t.fillRect(Math.round(cx) - 1, Math.round(cy) + 1, 1, 1); }
+            }
+            // potholes
+            if (rr() < 0.012){
+                const cx = px + 3 + rr() * 10, cy = py + 3 + rr() * 10, rx = 2 + rr() * 2.5, ry = 1.5 + rr() * 2;
+                t.fillStyle = 'rgba(10,9,9,0.7)'; t.beginPath(); t.ellipse(cx, cy, rx, ry, rr() * 3, 0, Math.PI * 2); t.fill();
+                t.fillStyle = 'rgba(70,66,60,0.55)'; t.beginPath(); t.ellipse(cx - 0.6, cy - 0.6, rx * 0.55, ry * 0.5, 0, 0, Math.PI * 2); t.fill();
+            }
+            // oil + scorch marks
+            if (rr() < 0.014){
+                const cx = px + 8, cy = py + 8, r = 4 + rr() * 6;
+                const g = t.createRadialGradient(cx, cy, 0, cx, cy, r);
+                g.addColorStop(0, 'rgba(8,8,10,0.5)'); g.addColorStop(1, 'rgba(8,8,10,0)');
+                t.fillStyle = g; t.beginPath(); t.arc(cx, cy, r, 0, Math.PI * 2); t.fill();
+            }
+            // rubble + broken glass
+            if (rr() < 0.03){
+                for (let i = 0; i < 3 + ((rr() * 5) | 0); i++){
+                    t.fillStyle = ['#6a665e', '#4e4a44', '#85807a', '#5a4a3a', '#9fb0b4'][(rr() * 5) | 0];
+                    t.fillRect(Math.round(px + rr() * 15), Math.round(py + rr() * 15), 1 + ((rr() * 2) | 0), 1);
+                }
+            }
+            // dried blood, rarely
+            if (rr() < 0.006){
+                const cx = px + 8, cy = py + 8, r = 3 + rr() * 5;
+                const g = t.createRadialGradient(cx, cy, 0, cx, cy, r);
+                g.addColorStop(0, 'rgba(92,12,14,0.5)'); g.addColorStop(1, 'rgba(92,12,14,0)');
+                t.fillStyle = g; t.beginPath(); t.arc(cx, cy, r, 0, Math.PI * 2); t.fill();
+            }
+        } else if (k === TILE_SIDEWALK){
+            // weeds and moss in the pavement joints, a few broken slabs
+            if (rr() < 0.09){
+                const cx = px + rr() * 15, cy = py + rr() * 15;
+                t.fillStyle = GREEN[(rr() * 4) | 0]; t.fillRect(Math.round(cx), Math.round(cy), 1, 2); t.fillRect(Math.round(cx) + 1, Math.round(cy) + 1, 1, 1); t.fillRect(Math.round(cx) - 1, Math.round(cy) + 1, 1, 1);
+            }
+            if (rr() < 0.05){
+                t.strokeStyle = 'rgba(20,18,16,0.55)'; t.lineWidth = 1;
+                const cx = px + rr() * 12, cy = py + rr() * 12;
+                t.beginPath(); t.moveTo(cx, cy); t.lineTo(cx + 2 + rr() * 4, cy + (rr() - 0.5) * 5); t.lineTo(cx + 5 + rr() * 4, cy + (rr() - 0.5) * 6); t.stroke();
+            }
+            if (rr() < 0.03){
+                t.fillStyle = 'rgba(40,64,28,0.38)'; t.fillRect(px + ((rr() * 8) | 0), py + ((rr() * 8) | 0), 5, 4);
+            }
+        }
+    }
 }
 function buildTerrainCanvas(){
     const c = document.createElement('canvas');
@@ -1901,6 +2000,7 @@ function buildTerrainCanvas(){
     }
     paintKerbs(t);
     drawLaneMarkings(t);
+    paintRoadDecay(t);
     game.baseCanvas = c;
     buildCloudLayers();
     const full = document.createElement('canvas');
@@ -2884,7 +2984,7 @@ function zombieSheetCol(look, anim, f){
     const fr = ZOMBIE_SHEET.layout[look][anim] || ZOMBIE_SHEET.layout[look].walk;
     return fr[0] + (((f % fr[1]) + fr[1]) % fr[1]);
 }
-// ---- zombie FRONT / BACK sprites: assets/zombie/units/zombie_dir_sheet.png (32px frames, two rows per look: front then back) ----
+// ---- zombie FRONT / BACK sprites: assets/zombie/units/zombie_dir_sheet.png (64px frames, same size and style as the side sheet, two rows per look: front then back) ----
 // The side sheet above only shows zombies walking left / right. This sheet shows the same zombies walking toward you (front)
 // and away from you (back), with idle / walk / run / attack / hurt / scream / dead frames for every look.
 const ZOMBIE_DIR = {
@@ -2910,7 +3010,7 @@ function drawZombieDirFrame(ctx, look, anim, f, view, sc){
     if (!img || lr === undefined) return false;
     const a = ZOMBIE_DIR.layout[anim] || ZOMBIE_DIR.layout.walk;
     const col = a[0] + (((f % a[1]) + a[1]) % a[1]);
-    ctx.drawImage(img, col * 32, (lr * 2 + (view === 'back' ? 1 : 0)) * 32, 32, 32, -16 * sc, -24.5 * sc, 32 * sc, 32 * sc);
+    ctx.drawImage(img, col * 64, (lr * 2 + (view === 'back' ? 1 : 0)) * 64, 64, 64, -16 * sc, -24.5 * sc, 32 * sc, 32 * sc);   // 64px cells, drawn at the same size as the side sheet so every angle matches
     return true;
 }
 function drawZombieSprite(ctx, z){
@@ -3273,6 +3373,28 @@ function spawnCommander(idx){
 }
 
 // ============================ ACID OFFICER ============================
+// The acid jet picture (assets/zombie/fx/acid_jet_sheet.png). The acid van AND the acid officers both draw it here, so the two sprays look identical.
+function drawAcidJetSprite(ctx, sx, sy, ang, range, alpha, coneHalf){
+    const wimg = assets['acid_sheet'];
+    if (wimg){
+        const fi = Math.floor((game.lastTime || 0) / 1000 * 18) % 8;
+        const len = range * 1.06, hh = range * 0.42;
+        ctx.save();
+        ctx.translate(sx, sy); ctx.rotate(ang);
+        ctx.globalAlpha = Math.min(1, alpha * 1.7);
+        ctx.drawImage(wimg, (fi % 2) * 480, ((fi / 2) | 0) * 200, 480, 200, 0, -hh, len, hh * 2);
+        ctx.restore();
+        return;
+    }
+    ctx.save();
+    const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, range);
+    grad.addColorStop(0, `rgba(190, 255, 110, ${alpha})`);
+    grad.addColorStop(0.55, `rgba(120, 210, 50, ${alpha * 0.7})`);
+    grad.addColorStop(1, `rgba(70, 150, 30, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.arc(sx, sy, range, ang - coneHalf, ang + coneHalf); ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
 const ACID_PALETTE = { cloth:'#4a4a20', dark:'#2a2a10', mask:'#e8e0c0', maskDark:'#4a4020', tank:'#4a6a10', tankDark:'#2a3a08' };
 let acidIdSeq = 1;
 class AcidOfficer {
@@ -3469,20 +3591,10 @@ class AcidOfficer {
         const sx = this.x - game.camera.x, sy = this.y - game.camera.y;
         const aimAngle = Math.atan2(this.sprayDirY, this.sprayDirX);
         const lifePct = Math.max(0, Math.min(1, this.sprayTimer / ACID_SPRAY_DURATION));
-        const ramp = Math.min(1, lifePct * 4) * Math.min(1, (1-lifePct)*4 + 0.3);
+        const ramp = Math.min(1, (1 - lifePct) * 6 + 0.3) * Math.min(1, lifePct * 4 + 0.3);      // same fade in / out as the acid van's jet
         const alpha = 0.6 * ramp;
         if (alpha < 0.02) return;
-        ctx.save();
-        const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, ACID_RANGE);
-        grad.addColorStop(0, `rgba(200, 255, 80, ${alpha})`);
-        grad.addColorStop(0.55, `rgba(150, 220, 40, ${alpha*0.7})`);
-        grad.addColorStop(1, `rgba(90, 180, 20, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.arc(sx, sy, ACID_RANGE, aimAngle - ACID_CONE_HALF, aimAngle + ACID_CONE_HALF);
-        ctx.closePath(); ctx.fill();
-        ctx.restore();
+        drawAcidJetSprite(ctx, sx, sy, aimAngle, ACID_RANGE, alpha, ACID_CONE_HALF);
     }
 }
 
@@ -4079,7 +4191,7 @@ function updateBuildingFires(dt) {
     }
 }
 function fireHome() {
-    const b = sceneryBuildings.find(q => q.key === 'z_firestation');
+    const b = sceneryBuildings.find(q => q.key === 'v2p_firestation');
     if (b) {                                                           // the engine waits on the road outside the fire station's doors
         const bx = Math.floor(b.x0 + b.wT / 2);
         let ty = b.y0 + b.hT;
@@ -5320,36 +5432,7 @@ class WaterCannonVehicle {
         const ramp = Math.min(1, (1 - lifePct) * 6 + 0.3) * Math.min(1, lifePct * 4 + 0.3);
         const alpha = 0.6 * ramp;
         if (alpha < 0.02) return;
-        const wimg = assets['acid_sheet'];
-        if (wimg) {
-            const fi = Math.floor((game.lastTime || 0) / 1000 * 18) % 8;
-            const len = WATER_CANNON_RANGE * 1.06, hh = WATER_CANNON_RANGE * 0.42;
-            ctx.save();
-            ctx.translate(sx, sy); ctx.rotate(ang);
-            ctx.globalAlpha = Math.min(1, alpha * 1.7);
-            ctx.drawImage(wimg, (fi % 2) * 480, ((fi / 2) | 0) * 200, 480, 200, 0, -hh, len, hh * 2);
-            ctx.restore();
-            return;
-        }
-        ctx.save();
-        const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, WATER_CANNON_RANGE);
-        grad.addColorStop(0, `rgba(190, 255, 110, ${alpha})`);
-        grad.addColorStop(0.55, `rgba(120, 210, 50, ${alpha * 0.7})`);
-        grad.addColorStop(1, `rgba(70, 150, 30, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.arc(sx, sy, WATER_CANNON_RANGE, ang - half, ang + half);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = `rgba(235, 255, 190, ${alpha * 0.9})`;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + Math.cos(ang) * WATER_CANNON_RANGE * 0.92,
-                   sy + Math.sin(ang) * WATER_CANNON_RANGE * 0.92);
-        ctx.stroke();
-        ctx.restore();
+        drawAcidJetSprite(ctx, sx, sy, ang, WATER_CANNON_RANGE, alpha, half);
     }
     drawWreck(ctx){
         if (this.destroyedT <= 0) return;

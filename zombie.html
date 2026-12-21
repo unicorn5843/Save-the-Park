@@ -406,11 +406,6 @@
             </div>
             <div id="fire-rows">
                 <div class="stat-line">
-                    <span class="stat-icon">:fire:</span>
-                    <div class="stat-track"><div class="stat-fill fire" id="fire-fill"></div></div>
-                    <span class="stat-num" id="fire-num">0</span>
-                </div>
-                <div class="stat-line">
                     <span class="stat-icon">:firetruck:</span>
                     <div class="stat-track"><div class="stat-fill amb" id="fe-fill"></div></div>
                     <span class="stat-num" id="fe-num">Ready</span>
@@ -449,7 +444,7 @@
             <button class="test-btn" id="t-next">:wave: Start next</button>
             <button class="test-btn" id="t-coins">:box: +100 supplies</button>
             <button class="test-btn" id="t-heal">:plus: Heal all</button>
-            <button class="test-btn" id="t-fire">:fire: Set a building alight</button>
+            <button class="test-btn" id="t-fire">:firetruck: Call the fire engine</button>
             <button class="test-btn" id="t-walkers">:zombie: +12 walkers</button>
             <button class="test-btn" id="t-hounds">:dog: +3 hounds</button>
             <button class="test-btn" id="t-brutes">:skull: +3 brutes</button>
@@ -499,6 +494,7 @@
 <script src="js/maps/mapkit.js"></script>
 <script src="js/maps/base.js"></script>
 <script src="js/maps/promenade.js"></script>
+<script src="js/maps/markettown.js"></script>
 <script src="js/difficulty.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/skins.js"></script>
@@ -800,7 +796,7 @@ let game = {
     terrainCanvas:null, minimapTerrainCanvas:null,
     camera:{ x:0, y:0 },
     cameraUserLock:0, camGlide:1.4,
-    ambulance:null, ambulanceCooldown:0, autoAmbulance:true, fireEngine:null, fireCooldown:0, autoFireEngine:true,
+    ambulance:null, ambulanceCooldown:0, autoAmbulance:true, fireEngine:null, fireCooldown:0,
     mouse:{ down:false, startX:0, startY:0, curX:0, curY:0, moved:false },
     lastTime:0,
     gameOver:false,
@@ -929,6 +925,21 @@ function buildRoadGraph(){
             ROAD_ADJ.get(a.id).push({ id: b.id });
             ROAD_ADJ.get(b.id).push({ id: a.id });
         }
+    }
+    // Diagonal roads: the map file lists which pairs of nodes they join (links), and we check the road really is there.
+    for (const lk of ((MAP_DEF && MAP_DEF.links) || [])){
+        const a = getNode(lk[0]), b = getNode(lk[1]);
+        if (!a || !b){ console.warn('map link has no node', lk); continue; }
+        const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2);
+        let clear = true;
+        for (let i = 0; i <= steps && clear; i++){
+            const f = i / steps;
+            if (!tileIsRoad(Math.floor(a.x + (b.x - a.x) * f), Math.floor(a.y + (b.y - a.y) * f))) clear = false;
+        }
+        if (!clear){ console.warn('map link is not road all the way', lk); continue; }
+        ROAD_EDGES.push({ key: edgeKey(a.id,b.id), a: a.id, b: b.id, dir: 'd' });
+        ROAD_ADJ.get(a.id).push({ id: b.id });
+        ROAD_ADJ.get(b.id).push({ id: a.id });
     }
 }
 function findEdgeForSpot(spot){
@@ -1133,25 +1144,36 @@ function tileIsRoad(tx, ty){ return MAPGEO.isRoad(tx, ty); }
 function tileIsSidewalk(tx, ty){ return MAPGEO.isSidewalk(tx, ty); }
 
 // ============================ JUNCTION POSTS ============================
-const JUNCTION_DIRS = ['N','S','E','W'];
+const JUNCTION_DIRS = ['N','S','E','W','NE','NW','SE','SW'];
+const R2 = Math.SQRT1_2;
 const JUNCTION_DIR_VEC = {
     N:{ fx:0, fy:-1, px:1, py:0 },
     S:{ fx:0, fy:1, px:-1, py:0 },
     E:{ fx:1, fy:0, px:0, py:1 },
     W:{ fx:-1, fy:0, px:0, py:-1 },
+    // the four diagonal arms (only maps with diagonal roads have these)
+    NE:{ fx:R2, fy:-R2, px:R2, py:R2, diag:true },
+    NW:{ fx:-R2, fy:-R2, px:R2, py:-R2, diag:true },
+    SE:{ fx:R2, fy:R2, px:-R2, py:R2, diag:true },
+    SW:{ fx:-R2, fy:R2, px:-R2, py:-R2, diag:true },
+};
+// Roads on the same side of a junction are covered by the same post (a post at E also covers the diagonals on the east side...).
+const JUNCTION_SIDE_PERPS = {
+    N:['E','W','NE','NW'], S:['E','W','SE','SW'],
+    E:['N','S','NE','SE'], W:['N','S','NW','SW'],
 };
 function buildJunctionPosts(){
     JUNCTION_POSTS = [];
     // Always read the layout of the map that is loaded now (it used to read the previous map's layout).
     roadLayout = computeRoadLayout();
     if (!roadLayout) return;
-    for (const j of roadLayout.junctions){
+    for (const j of roadLayout.junctions.concat(roadLayout.diagJ || [])){
         if (j.isBase) continue;
-        const armMap = { N:j.arms.n, S:j.arms.s, E:j.arms.e, W:j.arms.w };
+        const armMap = { N:j.arms.n, S:j.arms.s, E:j.arms.e, W:j.arms.w, NE:j.arms.ne, NW:j.arms.nw, SE:j.arms.se, SW:j.arms.sw };
         for (const dir of JUNCTION_DIRS){
             if (!armMap[dir]) continue;
             const cover = [dir];
-            const perps = (dir === 'N' || dir === 'S') ? ['E','W'] : ['N','S'];
+            const perps = JUNCTION_SIDE_PERPS[dir] || [];
             for (const p of perps) if (armMap[p]) cover.push(p);
             JUNCTION_POSTS.push({
                 key: 'J' + Math.round(j.x/TILE) + '_' + Math.round(j.y/TILE) + '_' + dir,
@@ -1163,7 +1185,8 @@ function buildJunctionPosts(){
 }
 function postDotPos(post){
     const d = JUNCTION_DIR_VEC[post.dir];
-    return { x: post.junction.x + d.fx*16, y: post.junction.y + d.fy*16 };
+    const dist = d.diag ? 27 : 16;
+    return { x: post.junction.x + d.fx*dist, y: post.junction.y + d.fy*dist };
 }
 function rebuildRoadNetwork(){
     MAPGEO = CordonMaps.build(MAP_DEF || CordonMaps.get('base'), { W: MAP_W, H: MAP_H }); if (window.CordonRoads) CordonRoads.setMap(MAP_DEF || CordonMaps.get('base'));
@@ -1199,6 +1222,9 @@ const ZONES = {
 const ATLAS_TABLE = {"hospital":{"kind":"b","landmark":true,"zone":"res","wT":12,"hT":8,"src":"hospital","noflip":true,"x":0,"y":880,"w":192,"h":128},"school":{"kind":"b","landmark":true,"zone":"res","wT":10,"hT":7,"src":"school","noflip":true,"x":200,"y":880,"w":160,"h":112},"factory":{"kind":"b","landmark":true,"zone":"ind","wT":12,"hT":8,"src":"factory","noflip":true,"x":370,"y":880,"w":192,"h":128},"rb1_3":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb1","noflip":false,"x":740,"y":374,"w":48,"h":80},"rb1_3_v1":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb1","noflip":false,"x":790,"y":374,"w":48,"h":80},"rb1_4":{"kind":"b","zone":"biz","wT":4,"hT":7,"src":"rb1","noflip":false,"x":0,"y":146,"w":64,"h":112},"rb1_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":7,"src":"rb1","noflip":false,"x":66,"y":146,"w":64,"h":112},"rb2_4":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb2","noflip":false,"x":874,"y":472,"w":64,"h":64},"rb2_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb2","noflip":false,"x":940,"y":472,"w":64,"h":64},"rb2_5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb2","noflip":false,"x":840,"y":374,"w":80,"h":80},"rb2_5_v1":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb2","noflip":false,"x":922,"y":374,"w":80,"h":80},"rb3_3":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"rb3","noflip":true,"x":0,"y":472,"w":48,"h":80},"rb3_4":{"kind":"b","zone":"biz","wT":4,"hT":6,"src":"rb3","noflip":true,"x":180,"y":260,"w":64,"h":96},"rb4_4":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb4","noflip":false,"x":0,"y":554,"w":64,"h":64},"rb4_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":4,"src":"rb4","noflip":false,"x":66,"y":554,"w":64,"h":64},"rb4_5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb4","noflip":false,"x":50,"y":472,"w":80,"h":80},"rb4_5_v1":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"rb4","noflip":false,"x":132,"y":472,"w":80,"h":80},"rb5_8":{"kind":"b","zone":"biz","wT":8,"hT":5,"src":"rb5","noflip":false,"x":214,"y":472,"w":128,"h":80},"rb5_10":{"kind":"b","zone":"biz","wT":10,"hT":6,"src":"rb5","noflip":false,"x":246,"y":260,"w":160,"h":96},"rb6_10":{"kind":"b","zone":"biz","wT":10,"hT":6,"src":"rb6","noflip":false,"x":408,"y":260,"w":160,"h":96},"rb6_12":{"kind":"b","zone":"biz","wT":12,"hT":7,"src":"rb6","noflip":false,"x":132,"y":146,"w":192,"h":112},"rb7_3":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"rb7","noflip":false,"x":570,"y":260,"w":48,"h":96},"rb7_3_v1":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"rb7","noflip":false,"x":620,"y":260,"w":48,"h":96},"rb7_4":{"kind":"b","zone":"biz","wT":4,"hT":8,"src":"rb7","noflip":false,"x":328,"y":0,"w":64,"h":128},"rb7_4_v1":{"kind":"b","zone":"biz","wT":4,"hT":8,"src":"rb7","noflip":false,"x":394,"y":0,"w":64,"h":128},"cb04_4":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"cb04","noflip":false,"x":344,"y":472,"w":64,"h":80},"cb04_5":{"kind":"b","zone":"biz","wT":5,"hT":6,"src":"cb04","noflip":false,"x":670,"y":260,"w":80,"h":96},"cb10_8":{"kind":"b","zone":"biz","wT":8,"hT":7,"src":"cb10","noflip":false,"x":326,"y":146,"w":128,"h":112},"cb10_10":{"kind":"b","zone":"biz","wT":10,"hT":8,"src":"cb10","noflip":false,"x":460,"y":0,"w":160,"h":128},"cb01_3":{"kind":"b","zone":"res","wT":3,"hT":7,"src":"cb01","noflip":false,"x":456,"y":146,"w":48,"h":112},"cb01_3_v1":{"kind":"b","zone":"res","wT":3,"hT":7,"src":"cb01","noflip":false,"x":506,"y":146,"w":48,"h":112},"cb01_4":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"cb01","noflip":false,"x":0,"y":0,"w":64,"h":144},"cb01_4_v1":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"cb01","noflip":false,"x":66,"y":0,"w":64,"h":144},"cb02_3":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"cb02","noflip":false,"x":410,"y":472,"w":48,"h":80},"cb02_3_v1":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"cb02","noflip":false,"x":460,"y":472,"w":48,"h":80},"cb02_4":{"kind":"b","zone":"res","wT":4,"hT":7,"src":"cb02","noflip":false,"x":556,"y":146,"w":64,"h":112},"cb02_4_v1":{"kind":"b","zone":"res","wT":4,"hT":7,"src":"cb02","noflip":false,"x":622,"y":146,"w":64,"h":112},"cb03_4":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb03","noflip":false,"x":510,"y":472,"w":64,"h":80},"cb03_4_v1":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb03","noflip":false,"x":576,"y":472,"w":64,"h":80},"cb03_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb03","noflip":false,"x":752,"y":260,"w":80,"h":96},"cb03_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb03","noflip":false,"x":834,"y":260,"w":80,"h":96},"cb03_6":{"kind":"b","zone":"res","wT":6,"hT":7,"src":"cb03","noflip":false,"x":688,"y":146,"w":96,"h":112},"cb03_6_v1":{"kind":"b","zone":"res","wT":6,"hT":7,"src":"cb03","noflip":false,"x":786,"y":146,"w":96,"h":112},"cb06_3":{"kind":"b","zone":"res","wT":3,"hT":4,"src":"cb06","noflip":false,"x":132,"y":554,"w":48,"h":64},"cb06_3_v1":{"kind":"b","zone":"res","wT":3,"hT":4,"src":"cb06","noflip":false,"x":182,"y":554,"w":48,"h":64},"cb06_4":{"kind":"b","zone":"res","wT":4,"hT":6,"src":"cb06","noflip":false,"x":916,"y":260,"w":64,"h":96},"cb06_4_v1":{"kind":"b","zone":"res","wT":4,"hT":6,"src":"cb06","noflip":false,"x":0,"y":374,"w":64,"h":96},"cb08_4":{"kind":"b","zone":"res","wT":4,"hT":4,"src":"cb08","noflip":false,"x":232,"y":554,"w":64,"h":64},"cb08_4_v1":{"kind":"b","zone":"res","wT":4,"hT":4,"src":"cb08","noflip":false,"x":298,"y":554,"w":64,"h":64},"cb08_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb08","noflip":false,"x":66,"y":374,"w":80,"h":96},"cb08_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb08","noflip":false,"x":148,"y":374,"w":80,"h":96},"cb09_4":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb09","noflip":false,"x":642,"y":472,"w":64,"h":80},"cb09_4_v1":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"cb09","noflip":false,"x":708,"y":472,"w":64,"h":80},"cb09_5":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb09","noflip":false,"x":230,"y":374,"w":80,"h":96},"cb09_5_v1":{"kind":"b","zone":"res","wT":5,"hT":6,"src":"cb09","noflip":false,"x":312,"y":374,"w":80,"h":96},"cb05_3":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"cb05","noflip":false,"x":774,"y":472,"w":48,"h":80},"cb05_3_v1":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"cb05","noflip":false,"x":824,"y":472,"w":48,"h":80},"cb05_4":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb05","noflip":false,"x":394,"y":374,"w":64,"h":96},"cb05_4_v1":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb05","noflip":false,"x":460,"y":374,"w":64,"h":96},"cb05_5":{"kind":"b","zone":"ind","wT":5,"hT":8,"src":"cb05","noflip":false,"x":622,"y":0,"w":80,"h":128},"cb05_5_v1":{"kind":"b","zone":"ind","wT":5,"hT":8,"src":"cb05","noflip":false,"x":704,"y":0,"w":80,"h":128},"cb05_6":{"kind":"b","zone":"ind","wT":6,"hT":9,"src":"cb05","noflip":false,"x":132,"y":0,"w":96,"h":144},"cb05_6_v1":{"kind":"b","zone":"ind","wT":6,"hT":9,"src":"cb05","noflip":false,"x":230,"y":0,"w":96,"h":144},"cb07_3":{"kind":"b","zone":"ind","wT":3,"hT":4,"src":"cb07","noflip":false,"x":364,"y":554,"w":48,"h":64},"cb07_3_v1":{"kind":"b","zone":"ind","wT":3,"hT":4,"src":"cb07","noflip":false,"x":414,"y":554,"w":48,"h":64},"cb07_4":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb07","noflip":false,"x":526,"y":374,"w":64,"h":96},"cb07_4_v1":{"kind":"b","zone":"ind","wT":4,"hT":6,"src":"cb07","noflip":false,"x":592,"y":374,"w":64,"h":96},"cb07_5":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"cb07","noflip":false,"x":884,"y":146,"w":80,"h":112},"cb07_5_v1":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"cb07","noflip":false,"x":0,"y":260,"w":80,"h":112},"cb07_6":{"kind":"b","zone":"ind","wT":6,"hT":8,"src":"cb07","noflip":false,"x":786,"y":0,"w":96,"h":128},"cb07_6_v1":{"kind":"b","zone":"ind","wT":6,"hT":8,"src":"cb07","noflip":false,"x":884,"y":0,"w":96,"h":128},"cb08i_5":{"kind":"b","zone":"ind","wT":5,"hT":6,"src":"cb08i","noflip":false,"x":658,"y":374,"w":80,"h":96},"cb08i_6":{"kind":"b","zone":"ind","wT":6,"hT":7,"src":"cb08i","noflip":false,"x":82,"y":260,"w":96,"h":112}};
 Object.assign(ATLAS_TABLE, {"townhall":{"kind":"b","zone":"biz","wT":12,"hT":8,"src":"tm_townhall","noflip":true,"x":0,"y":0,"w":192,"h":128,"file":"town_atlas","landmark":true},"library":{"kind":"b","zone":"biz","wT":10,"hT":7,"src":"tm_library","noflip":true,"x":194,"y":0,"w":160,"h":112,"file":"town_atlas","landmark":true},"tm_shop3a":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":356,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3b":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":406,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3c":{"kind":"b","zone":"biz","wT":3,"hT":5,"src":"tm_shop3","noflip":false,"x":456,"y":0,"w":48,"h":80,"file":"town_atlas"},"tm_shop3d":{"kind":"b","zone":"biz","wT":3,"hT":6,"src":"tm_shop3","noflip":false,"x":506,"y":0,"w":48,"h":96,"file":"town_atlas"},"tm_shop4a":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"tm_shop4","noflip":false,"x":556,"y":0,"w":64,"h":80,"file":"town_atlas"},"tm_shop4b":{"kind":"b","zone":"biz","wT":4,"hT":6,"src":"tm_shop4","noflip":false,"x":622,"y":0,"w":64,"h":96,"file":"town_atlas"},"tm_shop5":{"kind":"b","zone":"biz","wT":5,"hT":5,"src":"tm_shop5","noflip":false,"x":688,"y":0,"w":80,"h":80,"file":"town_atlas"},"tm_pub":{"kind":"b","zone":"biz","wT":4,"hT":5,"src":"tm_pub","noflip":false,"x":770,"y":0,"w":64,"h":80,"file":"town_atlas"},"tm_bank":{"kind":"b","zone":"biz","wT":5,"hT":6,"src":"tm_bank","noflip":false,"x":836,"y":0,"w":80,"h":96,"file":"town_atlas"},"tm_office":{"kind":"b","zone":"biz","wT":5,"hT":7,"src":"tm_office","noflip":false,"x":918,"y":0,"w":80,"h":112,"file":"town_atlas"},"tm_dept":{"kind":"b","zone":"biz","wT":8,"hT":6,"src":"tm_dept","noflip":false,"x":0,"y":130,"w":128,"h":96,"file":"town_atlas"},"tm_cafe3":{"kind":"b","zone":"biz","wT":3,"hT":4,"src":"tm_cafe","noflip":false,"x":130,"y":130,"w":48,"h":64,"file":"town_atlas"},"tm_terr4a":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"tm_terr","noflip":false,"x":180,"y":130,"w":64,"h":80,"file":"town_atlas"},"tm_terr4b":{"kind":"b","zone":"res","wT":4,"hT":5,"src":"tm_terr","noflip":false,"x":246,"y":130,"w":64,"h":80,"file":"town_atlas"},"tm_terr6":{"kind":"b","zone":"res","wT":6,"hT":5,"src":"tm_terr","noflip":false,"x":312,"y":130,"w":96,"h":80,"file":"town_atlas"},"tm_terr3":{"kind":"b","zone":"res","wT":3,"hT":5,"src":"tm_terr","noflip":false,"x":410,"y":130,"w":48,"h":80,"file":"town_atlas"}});
 Object.assign(ATLAS_TABLE, {"v2_ice_cream":{"kind":"b","zone":"biz","wT":7,"hT":13,"src":"v2_ice","noflip":true,"x":0,"y":0,"w":112,"h":208,"file":"city_v2","boost":3,"max":2},"v2_bakery":{"kind":"b","zone":"biz","wT":7,"hT":14,"src":"v2_bakery","noflip":true,"x":114,"y":0,"w":112,"h":224,"file":"city_v2","boost":3,"max":2},"v2_market":{"kind":"b","zone":"biz","wT":7,"hT":7,"src":"v2_market","noflip":true,"x":228,"y":0,"w":112,"h":112,"file":"city_v2","boost":3,"max":3},"v2_flats_a":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":342,"y":0,"w":96,"h":154,"file":"city_v2","boost":3},"v2_yellow_a":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":440,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_brown_a":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":570,"y":0,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_yellow_b":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":684,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_yellow_c":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":814,"y":0,"w":128,"h":154,"file":"city_v2","boost":3},"v2_yellow_d":{"kind":"b","zone":"biz","wT":8,"hT":9,"src":"v2_yellow","noflip":true,"x":0,"y":226,"w":128,"h":154,"file":"city_v2","boost":3},"v2_brown_b":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":130,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_brown_c":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":244,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_brown_d":{"kind":"b","zone":"res","wT":7,"hT":9,"src":"v2_brown","noflip":true,"x":358,"y":226,"w":112,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_flats_b":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":472,"y":226,"w":96,"h":154,"file":"city_v2","boost":3},"v2_flats_c":{"kind":"b","zone":"biz","wT":6,"hT":9,"src":"v2_flats","noflip":true,"x":570,"y":226,"w":96,"h":154,"file":"city_v2","boost":3},"v2_n_flats_a_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":668,"y":226,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_a_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":718,"y":226,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_a_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":768,"y":226,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_a_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":834,"y":226,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_brown_a_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":900,"y":226,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_a_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":0,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_yellow_b_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":66,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_b_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":132,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_c_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":198,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_c_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":264,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_d_l":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":330,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_yellow_d_r":{"kind":"b","zone":"biz","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":396,"y":382,"w":64,"h":154,"file":"city_v2","boost":3},"v2_n_brown_b_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":462,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_b_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":528,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_c_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":594,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_c_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":660,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_d_l":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":726,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_brown_d_r":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2_n","noflip":true,"x":792,"y":382,"w":64,"h":154,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_n_flats_b_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":858,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_b_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":908,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_c_l":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":958,"y":382,"w":48,"h":154,"file":"city_v2","boost":3},"v2_n_flats_c_r":{"kind":"b","zone":"biz","wT":3,"hT":9,"src":"v2_n","noflip":true,"x":0,"y":538,"w":48,"h":154,"file":"city_v2","boost":3},"v2_h_brick_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_0","noflip":true,"x":50,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_0","noflip":true,"x":116,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":9,"src":"v2h_brick_0","noflip":true,"x":182,"y":538,"w":48,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":9,"src":"v2h_brick_0","noflip":true,"x":232,"y":538,"w":48,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_1","noflip":true,"x":282,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_1","noflip":true,"x":348,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_2_64_brown":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_2","noflip":true,"x":414,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brick_2_64_slate":{"kind":"b","zone":"res","wT":4,"hT":9,"src":"v2h_brick_2","noflip":true,"x":480,"y":538,"w":64,"h":144,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats_0","noflip":true,"x":546,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats_0","noflip":true,"x":612,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats_0","noflip":true,"x":678,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats_0","noflip":true,"x":728,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_0","noflip":true,"x":778,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_0","noflip":true,"x":844,"y":538,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel_0","noflip":true,"x":910,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel_0","noflip":true,"x":960,"y":538,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_1","noflip":true,"x":0,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel_1","noflip":true,"x":66,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_0","noflip":true,"x":132,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_0","noflip":true,"x":198,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn_0","noflip":true,"x":264,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn_0","noflip":true,"x":314,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_1","noflip":true,"x":364,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn_1","noflip":true,"x":430,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":496,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":562,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":628,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel2_0","noflip":true,"x":678,"y":694,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_1","noflip":true,"x":728,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel2_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel2_1","noflip":true,"x":794,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":860,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":926,"y":694,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":0,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_yel3_0","noflip":true,"x":50,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_1","noflip":true,"x":100,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_yel3_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_yel3_1","noflip":true,"x":166,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":232,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":298,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":364,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn2_0","noflip":true,"x":414,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_1","noflip":true,"x":464,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn2_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn2_1","noflip":true,"x":530,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":596,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":662,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":728,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn3_0","noflip":true,"x":778,"y":824,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_1_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_1","noflip":true,"x":828,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn3_1_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn3_1","noflip":true,"x":894,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":960,"y":824,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":0,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_48_brown":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":66,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_0_48_slate":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_brn4_0","noflip":true,"x":116,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_1_64_red":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_1","noflip":true,"x":166,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_brn4_1_64_green":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_brn4_1","noflip":true,"x":232,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_64_brown":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":298,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_64_slate":{"kind":"b","zone":"res","wT":4,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":364,"y":954,"w":64,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_48_red":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":430,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_h_flats2_0_48_green":{"kind":"b","zone":"res","wT":3,"hT":8,"src":"v2h_flats2_0","noflip":true,"x":480,"y":954,"w":48,"h":128,"file":"city_v2","boost":3,"zones":["res","biz"]},"v2_shed_a":{"kind":"b","zone":"ind","wT":4,"hT":7,"src":"v2i_shed_a","noflip":true,"x":530,"y":954,"w":64,"h":112,"file":"city_v2","boost":3},"v2_shed_b":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"v2i_shed_b","noflip":true,"x":596,"y":954,"w":80,"h":112,"file":"city_v2","boost":3},"v2_shed_c":{"kind":"b","zone":"ind","wT":6,"hT":7,"src":"v2i_shed_c","noflip":true,"x":678,"y":954,"w":96,"h":112,"file":"city_v2","boost":3},"v2_shed_d":{"kind":"b","zone":"ind","wT":5,"hT":7,"src":"v2i_shed_d","noflip":true,"x":776,"y":954,"w":80,"h":112,"file":"city_v2","boost":3},"v2_shed_e":{"kind":"b","zone":"ind","wT":8,"hT":8,"src":"v2i_shed_e","noflip":true,"x":858,"y":954,"w":128,"h":128,"file":"city_v2","boost":3},"v2_shed_f":{"kind":"b","zone":"ind","wT":7,"hT":7,"src":"v2i_shed_f","noflip":true,"x":0,"y":1084,"w":112,"h":112,"file":"city_v2","boost":3},"v2_sh48_green":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48green","noflip":true,"x":114,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_green":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64green","noflip":true,"x":164,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_rust":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48rust","noflip":true,"x":230,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_rust":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64rust","noflip":true,"x":280,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_steel":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48steel","noflip":true,"x":346,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_steel":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64steel","noflip":true,"x":396,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_sh48_blue":{"kind":"b","zone":"ind","wT":3,"hT":5,"src":"v2i_s48blue","noflip":true,"x":462,"y":1084,"w":48,"h":80,"file":"city_v2","boost":3},"v2_sh64_blue":{"kind":"b","zone":"ind","wT":4,"hT":5,"src":"v2i_s64blue","noflip":true,"x":512,"y":1084,"w":64,"h":80,"file":"city_v2","boost":3},"v2_work_a":{"kind":"b","zone":"ind","wT":8,"hT":9,"src":"v2i_work_a","noflip":true,"x":578,"y":1084,"w":128,"h":154,"file":"city_v2","boost":3},"v2_work_b":{"kind":"b","zone":"ind","wT":8,"hT":9,"src":"v2i_work_b","noflip":true,"x":708,"y":1084,"w":128,"h":154,"file":"city_v2","boost":3}});
+const BEACH_V2 = {"water":[[0,0],[16,0],[32,0],[48,0],[64,0],[80,0],[96,0],[112,0]],"sand":[[0,16],[16,16],[32,16],[48,16]]};
+const BEACH_PROPS = {"bch_castle_a":{"kind":"p","cls":"tree","x":0,"y":36,"w":44,"h":35,"file":"beach_v2"},"bch_castle_b":{"kind":"p","cls":"tree","x":46,"y":36,"w":17,"h":25,"file":"beach_v2"},"bch_castle_c":{"kind":"p","cls":"tree","x":65,"y":36,"w":17,"h":19,"file":"beach_v2"},"bch_castle_big1":{"kind":"p","cls":"tree","x":84,"y":36,"w":47,"h":34,"file":"beach_v2"},"bch_castle_big2":{"kind":"p","cls":"tree","x":133,"y":36,"w":45,"h":35,"file":"beach_v2"},"bch_post_a":{"kind":"p","cls":"tree","x":180,"y":36,"w":24,"h":37,"file":"beach_v2"},"bch_post_b":{"kind":"p","cls":"tree","x":206,"y":36,"w":19,"h":27,"file":"beach_v2"},"bch_post_c":{"kind":"p","cls":"tree","x":227,"y":36,"w":17,"h":25,"file":"beach_v2"},"bch_board_a":{"kind":"p","cls":"tree","x":246,"y":36,"w":19,"h":26,"file":"beach_v2"},"bch_board_b":{"kind":"p","cls":"tree","x":267,"y":36,"w":16,"h":27,"file":"beach_v2"},"bch_board_c":{"kind":"p","cls":"tree","x":285,"y":36,"w":16,"h":26,"file":"beach_v2"},"bch_info_a":{"kind":"p","cls":"tree","x":303,"y":36,"w":17,"h":27,"file":"beach_v2"},"bch_info_b":{"kind":"p","cls":"tree","x":322,"y":36,"w":12,"h":27,"file":"beach_v2"},"bch_parasol":{"kind":"p","cls":"tree","x":336,"y":36,"w":18,"h":51,"file":"beach_v2"},"bch_umbrella":{"kind":"p","cls":"tree","x":356,"y":36,"w":35,"h":32,"file":"beach_v2"},"bch_ball":{"kind":"p","cls":"tree","x":393,"y":36,"w":10,"h":9,"file":"beach_v2"},"bch_crab_blue":{"kind":"p","cls":"tree","x":405,"y":36,"w":17,"h":13,"file":"beach_v2"},"bch_crab_blue2":{"kind":"p","cls":"tree","x":424,"y":36,"w":17,"h":14,"file":"beach_v2"},"bch_beach_gate":{"kind":"p","cls":"tree","x":443,"y":36,"w":50,"h":48,"file":"beach_v2"},"bch_buoy_green":{"kind":"p","cls":"tree","x":495,"y":36,"w":15,"h":25,"file":"beach_v2"},"bch_buoy_red":{"kind":"p","cls":"tree","x":0,"y":89,"w":18,"h":27,"file":"beach_v2"},"bch_buoy_orange":{"kind":"p","cls":"tree","x":20,"y":89,"w":17,"h":15,"file":"beach_v2"},"bch_rock_pile":{"kind":"p","cls":"tree","x":39,"y":89,"w":56,"h":56,"file":"beach_v2"},"bch_rock_arch1":{"kind":"p","cls":"tree","x":97,"y":89,"w":20,"h":31,"file":"beach_v2"},"bch_rock_arch2":{"kind":"p","cls":"tree","x":119,"y":89,"w":22,"h":31,"file":"beach_v2"},"bch_rock_tall":{"kind":"p","cls":"tree","x":143,"y":89,"w":22,"h":30,"file":"beach_v2"},"bch_rock_med":{"kind":"p","cls":"tree","x":167,"y":89,"w":20,"h":18,"file":"beach_v2"},"bch_gull_l":{"kind":"p","cls":"tree","x":189,"y":89,"w":22,"h":20,"file":"beach_v2"},"bch_gull_r":{"kind":"p","cls":"tree","x":213,"y":89,"w":23,"h":20,"file":"beach_v2"},"bch_gull_up":{"kind":"p","cls":"tree","x":238,"y":89,"w":14,"h":17,"file":"beach_v2"},"bch_gull_dn":{"kind":"p","cls":"tree","x":254,"y":89,"w":15,"h":21,"file":"beach_v2"},"bch_palm_dark":{"kind":"p","cls":"tree","x":271,"y":89,"w":41,"h":24,"file":"beach_v2"},"bch_palm_green":{"kind":"p","cls":"tree","x":314,"y":89,"w":35,"h":23,"file":"beach_v2"},"bch_plant_a":{"kind":"p","cls":"tree","x":351,"y":89,"w":19,"h":19,"file":"beach_v2"},"bch_plant_b":{"kind":"p","cls":"tree","x":372,"y":89,"w":20,"h":21,"file":"beach_v2"},"bch_plant_c":{"kind":"p","cls":"tree","x":394,"y":89,"w":19,"h":16,"file":"beach_v2"},"bch_plant_d":{"kind":"p","cls":"tree","x":415,"y":89,"w":22,"h":15,"file":"beach_v2"},"bch_plant_e":{"kind":"p","cls":"tree","x":439,"y":89,"w":19,"h":17,"file":"beach_v2"},"bch_plant_f":{"kind":"p","cls":"tree","x":460,"y":89,"w":22,"h":17,"file":"beach_v2"}};      // new-look hospital, town hall and factory (see tools/make_landmarks_v2.py)      // new-look shops and flats cut from the pixel-art street scenes (see tools/make_city_v2.py)
+Object.assign(ATLAS_TABLE, BEACH_PROPS);
 Object.assign(ATLAS_TABLE, {"v2p_mansion":{"kind":"b","zone":"res","wT":13,"hT":15,"src":"v2p_mansion","noflip":true,"x":0,"y":0,"w":208,"h":240,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_firestation":{"kind":"b","zone":"biz","zones":["biz","res","ind"],"noEdge":true,"wT":8,"hT":7,"src":"v2p_firestation","noflip":true,"x":210,"y":0,"w":128,"h":112,"file":"parks_v2","min":1,"max":1,"boost":1},"v2p_park_formal":{"kind":"b","zone":"res","wT":13,"hT":10,"src":"v2p_park_formal","noflip":true,"x":340,"y":0,"w":208,"h":160,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play":{"kind":"b","zone":"res","wT":16,"hT":11,"src":"v2p_park_play","noflip":true,"x":0,"y":242,"w":256,"h":176,"file":"parks_v2","min":1,"max":2,"boost":1},"v2p_park_play_s":{"kind":"b","zone":"res","wT":12,"hT":11,"src":"v2p_park_play_s","noflip":true,"x":258,"y":242,"w":192,"h":176,"file":"parks_v2","max":2,"boost":1}});
 for (const k of ['hospital', 'townhall', 'factory', 'school', 'library']) ATLAS_TABLE[k + '_old'] = Object.assign({}, ATLAS_TABLE[k]);
 Object.assign(ATLAS_TABLE, {"hospital":{"kind":"b","landmark":true,"zone":"res","wT":10,"hT":15,"src":"hospital","noflip":true,"x":0,"y":0,"w":160,"h":240,"file":"landmarks_v2","plotW":12},"townhall":{"kind":"b","landmark":true,"zone":"biz","wT":22,"hT":21,"src":"townhall","noflip":true,"x":162,"y":0,"w":352,"h":336,"file":"landmarks_v2","plotW":12},"factory":{"kind":"b","landmark":true,"zone":"ind","wT":12,"hT":8,"src":"factory","noflip":true,"x":0,"y":338,"w":192,"h":128,"file":"landmarks_v2","plotW":12}});
@@ -1249,6 +1275,7 @@ const ASSET_PATHS = {
     landmarks2_v2: 'assets/map/buildings/landmarks2_v2_ruined.png',
     parks_v2: 'assets/map/buildings/parks_v2_ruined.png',
     town_atlas: 'assets/map/buildings/town_atlas_ruined.png',
+    beach_v2: 'assets/map/beach/beach_v2_ruined.png',                  // the beach pictures, gone murky and rusty
     wc_sheet: 'assets/zombie/vehicles/water_cannon_sheet.png',
     wc_turret: 'assets/zombie/vehicles/water_cannon_turret.png',
     response_van_sheet: 'assets/zombie/vehicles/response_van_sheet.png',
@@ -1345,8 +1372,10 @@ function generateMap(){
         const tx = STATION_TX0 + dx, ty = STATION_TY0 + dy;
         if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H) map[ty][tx] = TILE_STATION;
     }
+    buildDiagOnly();
     placeSceneryBuildings();
     placeSceneryProps();
+    placeBeachProps();
     roadLayout = computeRoadLayout();
     placeWreckVehicles();
     buildJunctionPosts();
@@ -1396,7 +1425,11 @@ function placeSceneryBuildings(){
             if (run <= ZONES[zoneAt(x)].garden) cityKind[y*W+x] = 4;
         }
     }
-    const below = (x,y) => (y+1 >= H) ? 3 : cityKind[(y+1)*W+x];
+    const below = (x,y) => {
+        if (y+1 >= H) return 3;
+        const k = cityKind[(y+1)*W+x];
+        return (k === 0 && apron && apron[(y+1)*W+x]) ? 4 : k;      // forecourt ground beside a diagonal street counts as support
+    };
     const placedCount = {};
     let lastSrc = null;
     const commit = (pick, x, y, z) => {
@@ -1510,7 +1543,7 @@ function placeSceneryBuildings(){
     }
 }
 function placeSceneryProps(){
-    sceneryProps = [];
+    sceneryProps = []; animProps = [];
     const rnd = mulberry32(MAP_W*977 + MAP_H*31 + 99);
     const W = MAP_W, H = MAP_H;
     const placed = [];
@@ -1537,6 +1570,7 @@ function placeSceneryProps(){
     };
     for (let y = 1; y < H-1; y++) for (let x = 1; x < W-1; x++){
         if (map[y][x] !== TILE_SIDEWALK) continue;
+        if (diagOnly && diagOnly[y*W+x]) continue;      // diagonal streets get their own furniture row (below)
         const nU = map[y-1][x] === TILE_ROAD, nD = map[y+1][x] === TILE_ROAD,
               nL = map[y][x-1] === TILE_ROAD, nR = map[y][x+1] === TILE_ROAD;
         if (!(nU||nD||nL||nR)) continue;
@@ -1552,6 +1586,26 @@ function placeSceneryProps(){
         if (near(tx, ty, 1.7)) continue;
         const p = addProp(key, tx, ty, rnd() < 0.5);
         if (p) placed.push({ x: tx, y: ty });
+    }
+    // Diagonal streets: lamp posts and street furniture sit in a straight row along the middle of each pavement.
+    if (MAPGEO && MAPGEO.dSegs && MAPGEO.dSegs.length){
+        const off = MAPGEO.hw + 1.0;
+        for (const sg of MAPGEO.dSegs){
+            const nx = -sg.vy, ny = sg.vx, edge = MAPGEO.hw + 3.2;
+            let n = 0;
+            for (let k = edge; k < sg.len - edge; k += 2.2, n++){
+                for (const side of [-1, 1]){
+                    const tx = sg.x1 + 0.5 + sg.vx * k + nx * off * side, ty = sg.y1 + 0.5 + sg.vy * k + ny * off * side;
+                    let key = null;
+                    const lampSlot = (n % 4 === 0 && side === 1) || (n % 4 === 2 && side === -1);
+                    if (lampSlot) key = availKeys.includes('prop_lamp_uk') ? 'prop_lamp_uk' : 'prop_streetlight';
+                    else if (rnd() < 0.14) key = availKeys[Math.floor(rnd()*availKeys.length)];
+                    if (!key || near(tx, ty, 1.7)) continue;
+                    const p = addProp(key, tx, ty, rnd() < 0.5);
+                    if (p) placed.push({ x: tx, y: ty });
+                }
+            }
+        }
     }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
         const k = cityKind[y*W+x];
@@ -1587,6 +1641,12 @@ function computeRoadLayout(){
         j.isBase = (j.x + half > base.x0 && j.x - half < base.x1 && j.y + half > base.y0 && j.y - half < base.y1);
         junctions.push(j);
     }));
+    // Junctions that have a diagonal arm are listed by hand in the map file (MAP_DEF.diagJunctions).
+    const diagJ = ((MAP_DEF && MAP_DEF.diagJunctions) || []).map(d => {
+        const arms = {};
+        d.arms.forEach(a => { arms[a] = true; });
+        return { x:(d.x + 0.5) * TILE, y:(d.y + 0.5) * TILE, arms:arms, diag:true, isBase:false, signal:false, top:false, zebra:{}, h:null, v:null };
+    });
     const ZG = 12, ZL = 23;
     const zebras = [];
     junctions.forEach(j => {
@@ -1614,7 +1674,7 @@ function computeRoadLayout(){
             if (r){ r.dir = d; r.j = j; zebras.push(r); j.zebra[d] = true; }
         });
     });
-    return { half, H, V, junctions, zebras, base, stationRect };
+    return { half, H, V, D: lr.D || [], junctions, diagJ, zebras, base, stationRect };
 }
 
 // ============================ WRECK VEHICLES (burnt + abandoned) ============================
@@ -1679,6 +1739,11 @@ function placeWreckVehicles(){
     const bays = Object.values(stationBaySpots());
     const blockedAt = (x, y, rx, ry) => {
         for (const j of L.junctions) if (Math.abs(x - j.x) < half + rx + 8 && Math.abs(y - j.y) < half + ry + 8) return true;
+        for (const j of (L.diagJ || [])) if (Math.hypot(x - j.x, y - j.y) < half * 1.9 + Math.max(rx, ry)) return true;
+        if (MAPGEO && MAPGEO.dSegs && MAPGEO.dSegs.length){            // never block the mouth of a diagonal street
+            const ctx_ = x / TILE - 0.5, cty_ = y / TILE - 0.5;
+            for (const ds of MAPGEO.dSegs) if (MAPGEO.distToDiag(ds, ctx_, cty_) < MAPGEO.hw + 2.2) return true;
+        }
         for (const z of L.zebras) if (x + rx > z.x - 8 && x - rx < z.x + z.w + 8 && y + ry > z.y - 8 && y - ry < z.y + z.h + 8) return true;
         if (x + rx > base.x0 - 24 && x - rx < base.x1 + 24 && y + ry > base.y0 - 30 && y - ry < base.y1 + 30) return true;
         const sr = L.stationRect;
@@ -1730,6 +1795,131 @@ function paintSidewalk(t, px, py, tx, ty){
         t.fillStyle = `rgba(${40+Math.floor(s*40)},${70+Math.floor(s*40)},${30+Math.floor(s*20)},0.22)`;
         t.fillRect(px + (s*10)|0, py + ((s*13)%10)|0, 3, 2);
     }
+}
+
+// ===== BEACH: sand, wet sand and a sea that moves (ruined: murky water, dirty sand, rusty props) =====
+// The strip above the promenade is painted from the beach pictures. The sea is 8 little animation frames of the sea
+// (with a foam line that drifts in and out); frame 0 is baked into the ground and the others are drawn over it as time passes.
+const BEACH_FRAMES = 8, BEACH_STEP_MS = 190;
+let animProps = [];             // buoys, gulls and crabs: drawn live every frame so they can move (see drawAnimatedScenery)
+function beachEdge(x, k, base){
+    const a = k * Math.PI * 2 / BEACH_FRAMES;
+    return Math.round(base + 3.2 * Math.sin(x * 0.055 + a) + 1.7 * Math.sin(x * 0.17 - a * 2 + 1.3));
+}
+function paintBeachStrip(t){
+    game.waterFrames = null;
+    const img = assets['beach_v2'];
+    if (!img || !MAP_DEF || !MAP_DEF.sea) return false;
+    const y1 = MAP_DEF.sea.y1 * TILE, Wpx = MAP_W * TILE, base = y1 - 5;
+    for (let ty = MAP_DEF.sea.y1; ty < MAP_DEF.sea.sandY1; ty++) for (let tx = 0; tx < MAP_W; tx++){
+        const s = BEACH_V2.sand[Math.floor(seedFromXY(tx, ty) * BEACH_V2.sand.length) % BEACH_V2.sand.length];
+        t.drawImage(img, s[0], s[1], 16, 16, tx * TILE, ty * TILE, TILE, TILE);
+    }
+    // wet sand: darker right at the water, fading out to dry sand
+    const g = t.createLinearGradient(0, base - 4, 0, base + 22);
+    g.addColorStop(0, 'rgba(70,62,44,1)'); g.addColorStop(0.35, 'rgba(84,74,52,0.85)'); g.addColorStop(1, 'rgba(96,86,60,0)');
+    t.fillStyle = g; t.fillRect(0, base - 4, Wpx, 26);
+    // the sea frames
+    const H = y1 + 10; game.waterFrames = [];
+    for (let k = 0; k < BEACH_FRAMES; k++){
+        const c = document.createElement('canvas'); c.width = Wpx; c.height = H; const f = c.getContext('2d');
+        const tile = document.createElement('canvas'); tile.width = 16; tile.height = 16;
+        tile.getContext('2d').drawImage(img, BEACH_V2.water[k][0], BEACH_V2.water[k][1], 16, 16, 0, 0, 16, 16);
+        f.fillStyle = f.createPattern(tile, 'repeat'); f.fillRect(0, 0, Wpx, H);
+        for (let x = 0; x < Wpx; x++){
+            const e = beachEdge(x, k, base);
+            f.clearRect(x, e, 1, H - e);
+            f.fillStyle = '#35605a'; f.fillRect(x, e - 4, 1, 1);
+            f.fillStyle = '#6f9a8c'; f.fillRect(x, e - 3, 1, 2);
+            f.fillStyle = '#b9c9bd'; f.fillRect(x, e - 1, 1, 1);
+            if (((x >> 2) + k) % 5 === 0){ f.fillStyle = 'rgba(190,205,190,0.6)'; f.fillRect(x, e, 1, 1); }      // scum in the wash
+        }
+        game.waterFrames.push(c);
+    }
+    t.drawImage(game.waterFrames[0], 0, 0);
+    return true;
+}
+function drawWaterOverlay(ctx){
+    const frames = game.waterFrames; if (!frames) return;
+    const cam = game.camera, fr = frames[Math.floor(performance.now() / BEACH_STEP_MS) % frames.length];
+    if (cam.y >= fr.height) return;
+    const sx = Math.max(0, cam.x), ex = Math.min(fr.width, cam.x + game.width);
+    const sy = Math.max(0, cam.y), ey = Math.min(fr.height, cam.y + game.height);
+    if (ex > sx && ey > sy) ctx.drawImage(fr, sx, sy, ex - sx, ey - sy, sx - cam.x, sy - cam.y, ex - sx, ey - sy);
+}
+// Decorations on the sand and in the sea (rocks, buoys, gulls, sandcastles, parasols, palms...). They never get knocked over.
+function placeBeachProps(){
+    if (!MAP_DEF || !MAP_DEF.sea || !assets['beach_v2']) return;
+    let sd = 20261109; const rnd = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const y1 = MAP_DEF.sea.y1, y2 = MAP_DEF.sea.sandY1, taken = [];
+    const free = (tx, ty, r) => { for (const q of taken) if (Math.abs(q.x - tx) < r && Math.abs(q.y - ty) < Math.min(1.3, r * 0.25)) return false; return true; };
+    const put = (key, tx, ty, r) => {
+        const a = ATLAS_TABLE['bch_' + key];
+        if (!a || !free(tx, ty, r)) return false;
+        const p = { key: 'bch_' + key, tx, ty, w: a.w, h: a.h, atlas: true, flip: false };
+        const ak = /^buoy/.test(key) ? 'buoy' : /^gull/.test(key) ? 'gull' : /^crab/.test(key) ? 'crab' : null;
+        if (ak){ p.anim = ak; p.ph = rnd() * 6.283; p.sp = 0.7 + rnd() * 0.7; p.rx = (1.6 + rnd() * 2.4) * TILE; p.ry = (0.4 + rnd() * 0.8) * TILE; animProps.push(p); }
+        sceneryProps.push(p); taken.push({ x: tx, y: ty }); return true;
+    };
+    const span = (n, from, to, fn) => { for (let i = 0; i < n; i++) fn(from + (to - from) * ((i + rnd() * 0.8) / n), i); };
+    // sea
+    span(4, 6, MAP_W - 6, (x, i) => put('rock_pile', x, y1 - 0.25 - rnd() * 0.5, 9));
+    span(14, 3, MAP_W - 3, (x, i) => put(['rock_arch1', 'rock_arch2', 'rock_tall', 'rock_med'][i % 4], x, y1 - 0.3 - rnd() * 1.6, 5));
+    span(8, 4, MAP_W - 4, (x, i) => put(['buoy_green', 'buoy_red', 'buoy_orange'][i % 3], x, 2.2 + rnd() * 1.8, 7));
+    span(9, 2, MAP_W - 2, (x, i) => put(['gull_l', 'gull_r', 'gull_up', 'gull_dn'][i % 4], x, 1.2 + rnd() * 2.2, 5));
+    // sand
+    span(12, 3, MAP_W - 3, (x, i) => put(['castle_a', 'castle_big1', 'castle_b', 'castle_big2', 'castle_c'][i % 5], x, y1 + 1.6 + rnd() * 2.2, 8));
+    span(10, 3, MAP_W - 3, (x, i) => put('parasol', x, y1 + 1.8 + rnd() * 2.6, 6));
+    span(9, 3, MAP_W - 3, (x, i) => put('umbrella', x, y1 + 2.2 + rnd() * 2.4, 6));
+    span(9, 3, MAP_W - 3, (x, i) => put('ball', x, y1 + 1.2 + rnd() * 3.2, 4));
+    span(12, 3, MAP_W - 3, (x, i) => put(i % 2 ? 'crab_blue' : 'crab_blue2', x, y1 + 1.0 + rnd() * 3.0, 4));
+    span(5, 6, MAP_W - 6, (x, i) => put(['post_a', 'post_b', 'post_c', 'post_a', 'post_b'][i], x, y2 - 1.1, 12));
+    span(5, 6, MAP_W - 6, (x, i) => put(['board_a', 'board_b', 'board_c', 'info_a', 'info_b'][i], x, y2 - 0.9, 12));
+    span(2, 20, MAP_W - 20, (x, i) => put('beach_gate', x, y2 - 0.6, 20));
+    span(7, 2, MAP_W - 2, (x, i) => put(i % 2 ? 'palm_green' : 'palm_dark', x, y2 - 1.35 - rnd() * 0.4, 10));
+    span(18, 2, MAP_W - 2, (x, i) => put(['plant_a', 'plant_b', 'plant_c', 'plant_d', 'plant_e', 'plant_f'][i % 6], x, y2 - 0.7 - rnd() * 1.0, 3));
+    sceneryProps.sort((a, b) => a.ty - b.ty);
+}
+// Buoys bob, gulls wheel and crabs scuttle: drawn live over the sea each frame.
+function drawAnimatedScenery(ctx){
+    if (!animProps.length) return;
+    const cam = game.camera, now = performance.now() / 1000;
+    const vis = (x, y, m) => x > cam.x - m && x < cam.x + game.width + m && y > cam.y - m && y < cam.y + game.height + m;
+    const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+    const sprite = (key, cx, cy, sy) => {              // draw a beach prop with its feet at (cx, cy)
+        const a = ATLAS_TABLE[key]; if (!a) return;
+        const img = assets[a.file || 'city_atlas']; if (!img) return;
+        const h = a.h * (sy || 1);
+        ctx.drawImage(img, a.x, a.y, a.w, a.h, Math.round(cx - cam.x - a.w / 2), Math.round(cy - cam.y - h * 0.92), a.w, Math.round(h));
+    };
+    for (const p of animProps){
+        const bx = p.tx * TILE, by = p.ty * TILE;
+        if (!vis(bx, by, 90)) continue;
+        if (p.anim === 'buoy'){
+            const bob = Math.sin(now * 1.7 + p.ph) * 1.8, tilt = Math.sin(now * 1.25 + p.ph) * 0.07;
+            const k = ((now * 0.45 + p.ph) % 1);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(190,205,190,' + (0.45 * (1 - k)).toFixed(2) + ')'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.ellipse(bx - cam.x, by - cam.y + 1, 5 + k * 9, 2 + k * 3.5, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.translate(Math.round(bx - cam.x), Math.round(by - cam.y + bob * 0.5)); ctx.rotate(tilt);
+            const a = ATLAS_TABLE[p.key], img = a && assets[a.file || 'city_atlas'];
+            if (img) ctx.drawImage(img, a.x, a.y, a.w, a.h, -Math.round(a.w / 2), -Math.round(a.h * 0.92), a.w, a.h);
+            ctx.restore();
+        } else if (p.anim === 'gull'){
+            const ang = now * p.sp * 0.55 + p.ph, vx = -Math.sin(ang) * p.rx, vy = Math.cos(ang) * p.ry;
+            const gx = bx + Math.cos(ang) * p.rx, gy = by + Math.sin(ang) * p.ry;
+            const key = Math.abs(vx) >= Math.abs(vy) * 1.6 ? (vx < 0 ? 'bch_gull_l' : 'bch_gull_r') : (vy < 0 ? 'bch_gull_up' : 'bch_gull_dn');
+            const flap = 1 + 0.2 * Math.sin(now * 13 + p.ph * 3);
+            ctx.fillStyle = 'rgba(10,20,20,0.18)'; ctx.beginPath(); ctx.ellipse(gx - cam.x + 3, gy - cam.y + 9, 7, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+            sprite(key, gx, gy - 6 + Math.sin(now * 2 + p.ph) * 1.5, flap);
+        } else if (p.anim === 'crab'){
+            const u = now * 0.4 * p.sp + p.ph, moving = Math.abs(Math.cos(u)) > 0.35;
+            const cx = bx + Math.sin(u) * 11;
+            const key = (moving && Math.floor(now * 5 + p.ph) % 2) ? 'bch_crab_blue2' : 'bch_crab_blue';
+            sprite(key, cx, by, 1);
+        }
+    }
+    ctx.imageSmoothingEnabled = smooth;
 }
 function paintBlock(t, px, py, tx, ty){
     const z = zoneAt(tx);
@@ -1783,16 +1973,37 @@ function paintTerrainTile(t, px, py, tile, tx, ty){
     else if (tile === TILE_SEA) paintSea(t, px, py, tx, ty);
     else paintBlock(t, px, py, tx, ty);
 }
+// Tiles that belong only to a diagonal street (not to any straight road). They are painted as smooth angled strips.
+let diagOnly = null;
+// "Forecourt" tiles: spare ground right beside a diagonal street. Square buildings can only step along a diagonal edge,
+// so the little triangles left between the buildings and the pavement are paved over and become small plazas.
+let apron = null;
+const APRON_REACH = 4.2;           // tiles of forecourt beyond the pavement
+function buildDiagOnly(){
+    diagOnly = null; apron = null;
+    if (!MAPGEO || !MAPGEO.dSegs || !MAPGEO.dSegs.length) return;
+    diagOnly = new Uint8Array(MAP_W * MAP_H);
+    apron = new Uint8Array(MAP_W * MAP_H);
+    const reach = MAPGEO.hw + 1.5 + 0.6 + APRON_REACH;
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++){
+        const v = map[y][x];
+        if ((v === TILE_ROAD || v === TILE_SIDEWALK) && !MAPGEO.isAxisRoad(x, y) && !MAPGEO.isAxisSidewalk(x, y)) diagOnly[y * MAP_W + x] = 1;
+        else if (v === TILE_BLOCK){
+            for (const sg of MAPGEO.dSegs) if (MAPGEO.distToDiag(sg, x, y) <= reach){ apron[y * MAP_W + x] = 1; break; }
+        }
+    }
+}
 function roadish(tx, ty){
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return true;
     const v = map[ty][tx];
+    if (diagOnly && diagOnly[ty * MAP_W + tx]) return false;
     return v === TILE_ROAD || v === TILE_BASE;
 }
 function paintKerbs(t){
     const G = 4, K = 1.75;
     t.fillStyle = 'rgba(10,10,12,0.95)';
     for (let ty = 0; ty < MAP_H; ty++) for (let tx = 0; tx < MAP_W; tx++){
-        if (map[ty][tx] !== TILE_ROAD) continue;
+        if (map[ty][tx] !== TILE_ROAD || (diagOnly && diagOnly[ty * MAP_W + tx])) continue;
         const px = tx*TILE, py = ty*TILE;
         const up = !roadish(tx, ty-1), dn = !roadish(tx, ty+1), lf = !roadish(tx-1, ty), rt = !roadish(tx+1, ty);
         if (up) t.fillRect(px, py-G, TILE, G);
@@ -1802,7 +2013,7 @@ function paintKerbs(t){
     }
     t.fillStyle = '#4a4a24';
     for (let ty = 0; ty < MAP_H; ty++) for (let tx = 0; tx < MAP_W; tx++){
-        if (map[ty][tx] !== TILE_ROAD) continue;
+        if (map[ty][tx] !== TILE_ROAD || (diagOnly && diagOnly[ty * MAP_W + tx])) continue;
         const px = tx*TILE, py = ty*TILE;
         const up = !roadish(tx, ty-1), dn = !roadish(tx, ty+1), lf = !roadish(tx-1, ty), rt = !roadish(tx+1, ty);
         if (up) t.fillRect(px, py, TILE, K);
@@ -1810,6 +2021,46 @@ function paintKerbs(t){
         if (lf) t.fillRect(px, py, K, TILE);
         if (rt) t.fillRect(px+TILE-K, py, K, TILE);
     }
+}
+// ===== SMOOTH DIAGONAL STREETS =====
+// A diagonal street is painted as one angled strip (pavement, then kerb, then tarmac) instead of square tiles,
+// so its edges are straight and the pavement slabs and road texture run along the street like they do on straight roads.
+function paintDiagonalStreets(t, c){
+    const segs = MAPGEO && MAPGEO.dSegs;
+    if (!segs || !segs.length) return;
+    const hwPx = (MAPGEO.hw + 0.5) * TILE;
+    const swPx = hwPx + TILE;
+    const G = 4, K = 1.75;
+    const pt = (s, a) => a ? [(s.x2 + 0.5) * TILE, (s.y2 + 0.5) * TILE] : [(s.x1 + 0.5) * TILE, (s.y1 + 0.5) * TILE];
+    const stroke = (ctx, s, halfW, style) => {
+        const a = pt(s, 0), b = pt(s, 1);
+        ctx.strokeStyle = style; ctx.lineWidth = halfW * 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    };
+    const turned = (pat, s) => {
+        if (!pat || !pat.setTransform) return pat;
+        try { pat.setTransform(new DOMMatrix().rotateSelf(Math.atan2(s.vy, s.vx) * 180 / Math.PI)); } catch (e) { }
+        return pat;
+    };
+    const mk = (img) => img ? t.createPattern(img, 'repeat') : null;
+    const layer = document.createElement('canvas');
+    layer.width = c.width; layer.height = c.height;
+    const d = layer.getContext('2d');
+    for (const s of segs) stroke(d, s, swPx, turned(mk(assets['road_paving']), s) || '#5a5c5c');
+    for (const s of segs) stroke(d, s, hwPx + G, 'rgba(10,10,12,0.95)');
+    for (const s of segs) stroke(d, s, hwPx, '#4a4a24');
+    d.globalCompositeOperation = 'destination-out';
+    const hwT = MAPGEO.hw;
+    for (const r of MAPGEO.hSegs){
+        const x0 = r.a * TILE, x1 = (r.rawB === 'end' ? MAP_W : r.b + 1) * TILE;
+        d.fillRect(x0, (r.c - hwT) * TILE - G, x1 - x0, (hwT * 2 + 1) * TILE + G * 2);
+    }
+    for (const r of MAPGEO.vSegs){
+        const y0 = r.a * TILE, y1 = (r.rawB === 'end' ? MAP_H : r.b + 1) * TILE;
+        d.fillRect((r.c - hwT) * TILE - G, y0, (hwT * 2 + 1) * TILE + G * 2, y1 - y0);
+    }
+    t.drawImage(layer, 0, 0);
+    for (const s of segs) stroke(t, s, hwPx - K, turned(mk(assets['road_asphalt']), s) || '#252a2c');
 }
 function drawLaneMarkings(t){
     const L = roadLayout; if (!L) return;
@@ -1838,6 +2089,20 @@ function drawLaneMarkings(t){
         let cur = v.a + 10;
         cuts.forEach(c => { dashRun(cur, c.lo, (y,w) => t.fillRect(v.c - TH/2, y, TH, w)); cur = Math.max(cur, c.hi); });
         dashRun(cur, v.b - 10, (y,w) => t.fillRect(v.c - TH/2, y, TH, w));
+    });
+    // Diagonal streets: a dashed centre line, kept clear of the junction at each end.
+    (L.D || []).forEach(d => {
+        const cut = half * 1.5 + 14, lo = cut, hi = d.len - cut;
+        if (hi - lo < DASH) return;
+        const n = Math.floor((hi - lo + GAP) / (DASH + GAP));
+        if (n < 1) return;
+        const total = n * DASH + (n - 1) * GAP;
+        let p = lo + (hi - lo - total) / 2;
+        const ang = Math.atan2(d.vy, d.vx);
+        for (let i = 0; i < n; i++){
+            t.save(); t.translate(d.x1 + d.vx * p, d.y1 + d.vy * p); t.rotate(ang); t.fillRect(0, -TH / 2, DASH, TH); t.restore();
+            p += DASH + GAP;
+        }
     });
     const box = assets['road_box'];
     if (box) L.junctions.forEach(j => {
@@ -1896,6 +2161,12 @@ function drawSceneryLayer(t){
             else drawRubble(t, b);
         } else {
             const p = it.p;
+            if (p.anim) continue;                       // moving props (buoys, gulls, crabs) are drawn live, on top of the sea
+            if (p.atlas){
+                const a = ATLAS_TABLE[p.key], aimg = a && assets[a.file || 'city_atlas'];
+                if (aimg) t.drawImage(aimg, a.x, a.y, a.w, a.h, p.tx*TILE - p.w/2, p.ty*TILE - p.h*0.92, p.w, p.h);
+                continue;
+            }
             const img = assets[p.key];
             if (!img) continue;
             const x = p.tx*TILE - p.w/2, y = p.ty*TILE - p.h*0.92;
@@ -1995,10 +2266,20 @@ function buildTerrainCanvas(){
     sidewalkPattern = assets['road_paving'] ? t.createPattern(assets['road_paving'], 'repeat') : null;
     if (!roadLayout) roadLayout = computeRoadLayout();
     t.fillStyle = '#0a0e0c'; t.fillRect(0, 0, c.width, c.height);
+    buildDiagOnly();
+    const newBeach = !!(MAP_DEF && MAP_DEF.sea && assets['beach_v2']);
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++){
-        paintTerrainTile(t, x*TILE, y*TILE, map[y][x], x, y);
+        if (newBeach && map[y][x] === TILE_SEA) continue;                                       // painted as one beach strip below
+        if (diagOnly && diagOnly[y * MAP_W + x]) paintBlock(t, x*TILE, y*TILE, x, y);          // the diagonal strip is painted over this
+        else if (apron && apron[y * MAP_W + x] && map[y][x] === TILE_BLOCK && cityKind && cityKind[y * MAP_W + x] !== 1){
+            paintSidewalk(t, x*TILE, y*TILE, x, y);                                            // paved forecourt, a shade darker than the pavement
+            t.fillStyle = 'rgba(12,14,22,0.42)'; t.fillRect(x*TILE, y*TILE, TILE, TILE);
+        }
+        else paintTerrainTile(t, x*TILE, y*TILE, map[y][x], x, y);
     }
+    if (newBeach) paintBeachStrip(t); else game.waterFrames = null;
     paintKerbs(t);
+    paintDiagonalStreets(t, c);
     drawLaneMarkings(t);
     paintRoadDecay(t);
     game.baseCanvas = c;
@@ -2027,8 +2308,25 @@ function buildMinimapTerrainCanvas(){
                     : tile === TILE_ROAD ? '#252a2c'
                     : (tile === TILE_BASE || tile === TILE_STATION) ? '#3a4a68'
                     : tile === TILE_SIDEWALK ? '#2a2e30'
-                    : ((cityKind && cityKind[y*MAP_W+x] === 1) ? ZONES[zoneAt(x)].minimapBld : ZONES[zoneAt(x)].minimap);
+                    : ((cityKind && cityKind[y*MAP_W+x] === 1) ? ZONES[zoneAt(x, y)].minimapBld : ZONES[zoneAt(x, y)].minimap);
         t.fillRect(x*MINIMAP_SCALE, y*MINIMAP_SCALE, Math.ceil(MINIMAP_SCALE), Math.ceil(MINIMAP_SCALE));
+    }
+    if (MAPGEO && MAPGEO.dSegs && MAPGEO.dSegs.length){
+        const sc = MINIMAP_SCALE, hwm = (MAPGEO.hw + 0.5) * sc;
+        for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++){
+            if (!(diagOnly && diagOnly[y * MAP_W + x])) continue;
+            t.fillStyle = ZONES[zoneAt(x, y)].minimap;
+            t.fillRect(x*sc, y*sc, Math.ceil(sc), Math.ceil(sc));
+        }
+        t.lineCap = 'round';
+        for (const sg of MAPGEO.dSegs){
+            t.beginPath(); t.moveTo((sg.x1 + 0.5) * sc, (sg.y1 + 0.5) * sc); t.lineTo((sg.x2 + 0.5) * sc, (sg.y2 + 0.5) * sc);
+            t.strokeStyle = '#2a2e30'; t.lineWidth = hwm * 2 + 2 * sc; t.stroke();
+        }
+        for (const sg of MAPGEO.dSegs){
+            t.beginPath(); t.moveTo((sg.x1 + 0.5) * sc, (sg.y1 + 0.5) * sc); t.lineTo((sg.x2 + 0.5) * sc, (sg.y2 + 0.5) * sc);
+            t.strokeStyle = '#252a2c'; t.lineWidth = hwm * 2; t.stroke();
+        }
     }
     game.minimapTerrainCanvas = c;
 }
@@ -4120,76 +4418,11 @@ function updateHealHud(dt){
     if (typeof updateFireHud === 'function') updateFireHud(panel, showHeal);
     else panel.classList.toggle('show', showHeal);
 }
-// ========== BUILDING FIRES + FIRE ENGINE ==========
-// A battered building (under FIRE_IGNITE_HP of its health) can catch fire when it is hit, and petrol bombs can light one.  A burning building
-// grows hotter, loses health, and can spread to its neighbours.  The fire engine leaves the fire station on its own, parks near the fire
-// and sprays it out.  Left alone a fire burns itself out after FIRE_LIFE seconds, but by then the building is badly damaged.
-const FIRE_IGNITE_HP = 0.72, FIRE_GROW = 0.022, FIRE_BURN_DMG = 0.0065, FIRE_SPREAD_GAP = TILE * 3;
-const FIRE_LIFE_MIN = 70, FIRE_LIFE_MAX = 110;
+// ========== FIRE ENGINE (pushes the horde back on ALL OUT) ==========
+// No building fires in the zombie game. The fire engine leaves the fire station when the player presses ALL OUT, takes post outside the police
+// station and the fire crew hose the horde back, so the officers get a chance to regroup.
 const FE_COOLDOWN = 30, FE_SPEED = 4.8, FE_RANGE = TILE * 8, FE_TANK = 300, FE_USE = 5, FE_KNOCK = 0.09, FE_AUTO_MIN = 0.2;
 const FE_CELL = 160, FE_SCALE = (TILE * 6.2) / 142.5;    // 48-frame turning sheet (7 columns of 160px)
-function rectDist(px, py, b) {
-    const x = b.x0 * TILE, y = b.y0 * TILE, w = b.wT * TILE, h = b.hT * TILE;
-    return Math.hypot(Math.max(x - px, 0, px - (x + w)), Math.max(y - py, 0, py - (y + h)));
-}
-function buildingGap(a, b) {
-    const dx = Math.max(a.x0 - (b.x0 + b.wT), b.x0 - (a.x0 + a.wT), 0) * TILE;
-    const dy = Math.max(a.y0 - (b.y0 + b.hT), b.y0 - (a.y0 + a.hT), 0) * TILE;
-    return Math.hypot(dx, dy);
-}
-function igniteBuilding(b, strength, quiet) {
-    return false;   // no building fires in the zombie game: the fire crew defend the station
-    if (!b || !b.alive || b.maxHp <= 1 || b.fire > 0 || (b.wet || 0) > 0 || /park|play|garden/.test(b.key)) return false;      // parks and playgrounds don't burn
-    b.fire = strength || 0.12;
-    b.fireLife = FIRE_LIFE_MIN + Math.random() * (FIRE_LIFE_MAX - FIRE_LIFE_MIN);
-    b.fireSpreadT = 5 + Math.random() * 4;
-    b.smoulder = 0;
-    if (game.waveStats) game.waveStats.firesStarted = (game.waveStats.firesStarted || 0) + 1;
-    const now = game.lastTime || 0;
-    if (!quiet && now - (game._fireAlertT || -1e9) > 9000) {
-        game._fireAlertT = now;
-        if (window.CordonAudio && CordonAudio.siren && zRadio().sound) CordonAudio.siren(2.4, 0.8);
-        pushMsg({ text: ':fire: Building on fire!', cls: 'alert', ttl: 3600, key: 'fire' });
-    }
-    return true;
-}
-function hoseBuilding(b, amt) {
-    b.wet = 16; b.sprayed = 0.4;
-    b.fire = Math.max(0, b.fire - amt);
-    if (b.fire <= 0) {
-        b.fire = 0; b.smoulder = 7;
-        pushMsg({ text: ':fire: Fire out.', cls: 'good', ttl: 2600, key: 'fireout' });
-    }
-}
-function burningCount() { let n = 0; for (const b of sceneryBuildings) if (b.alive && b.fire > 0) n++; return n; }
-function updateBuildingFires(dt) {
-    for (const b of sceneryBuildings) {
-        if ((b.wet || 0) > 0) b.wet -= dt;
-        if ((b.sprayed || 0) > 0) b.sprayed -= dt;
-        if ((b.smoulder || 0) > 0) b.smoulder -= dt;
-        if (!(b.fire > 0)) continue;
-        if (!b.alive) { b.fire = 0; continue; }
-        b.fire = Math.min(1, b.fire + FIRE_GROW * dt);
-        b.hp -= b.maxHp * FIRE_BURN_DMG * b.fire * dt;                    // burning slowly eats the building
-        if (b.hp <= 0) { wreckBuilding(b, true); continue; }
-        b.fireSpreadT -= dt;
-        if (b.fireSpreadT <= 0) {
-            b.fireSpreadT = 6 + Math.random() * 4;
-            if (b.fire > 0.3) {
-                for (const o of sceneryBuildings) {
-                    if (o === b || !o.alive || o.fire > 0 || o.maxHp <= 1 || (o.wet || 0) > 0) continue;
-                    if (buildingGap(b, o) > FIRE_SPREAD_GAP) continue;
-                    if (Math.random() < 0.1 * b.fire && igniteBuilding(o, 0.1, true)) {
-                        const now = game.lastTime || 0;
-                        if (now - (game._fireSpreadMsgT || -1e9) > 12000) { game._fireSpreadMsgT = now; pushMsg({ text: ':fire: The fire is spreading!', cls: 'alert', ttl: 3000, key: 'firespread' }); }
-                    }
-                }
-            }
-        }
-        b.fireLife -= dt;
-        if (b.fireLife <= 0) { b.fire = 0; b.smoulder = 8; }                // an unattended fire eventually burns itself out
-    }
-}
 function fireHome() {
     const b = sceneryBuildings.find(q => q.key === 'v2p_firestation');
     if (b) {                                                           // the engine waits on the road outside the fire station's doors
@@ -4402,20 +4635,6 @@ class FireEngineVehicle {
         this.water = Math.max(0, this.water - HOSE_USE*used*dt);
         this.spraying = used > 0;
     }
-    pickTarget() {
-        let best = null, bestS = -1e9;
-        for (const b of sceneryBuildings) {
-            if (!b.alive || !(b.fire > 0)) continue;
-            const s = b.fire * 100 - rectDist(this.x, this.y, b) * 0.06 + (b === this.target ? 20 : 0);
-            if (s > bestS) { bestS = s; best = b; }
-        }
-        return best;
-    }
-    goalFor(b) {
-        if (b.frontX !== undefined) return { x: b.frontX, y: b.frontY };
-        const n = nearestRoadNode(b.tx * TILE, b.ty * TILE);
-        return n ? { x: n.x * TILE, y: n.y * TILE } : { x: b.tx * TILE, y: b.ty * TILE };
-    }
     update(dt) {
         if (!this.alive) return;
         this.lightPhase += dt;
@@ -4435,10 +4654,6 @@ class FireEngineVehicle {
                 this.crew = [];
             } else this.packT = 0;
         }
-        if (this.state === 'responding' || this.state === 'spraying') {
-            this.pickT -= dt;
-            if (this.pickT <= 0 || !this.target || !(this.target.fire > 0) || !this.target.alive) { this.pickT = 0.8; this.target = this.pickTarget(); }
-        }
         if (this.state === 'responding') {
             if (this.water > FE_TANK * 0.25) {                   // zombies are pressing a syndicate: back the line up
                 this.idle = 0;
@@ -4450,16 +4665,9 @@ class FireEngineVehicle {
                     this.state = 'pushing'; this.pushT = 0; this.noThreatT = 0; this._stall = 0; this.deployCrew();
                     pushMsg({ text: ':firetruck: Fire crew hosing the horde back.', cls: 'good', ttl: 2400, key: 'fpush' });
                 }
-            } else if (!this.target) {
+            } else {
                 this.idle += dt;
                 if (this.idle > 2.5) this.state = 'returning';
-            } else {
-                this.idle = 0;
-                const g = this.goalFor(this.target);
-                vehicleMove(this, g.x, g.y, dt, FE_SPEED);
-                const d = rectDist(this.x, this.y, this.target);
-                this._stall = this.moving ? 0 : this._stall + dt;
-                if (d < FE_RANGE * 0.55 || (d < FE_RANGE * 0.9 && (this._stall > 1 || Math.hypot(g.x - this.x, g.y - this.y) < TILE * 1.5))) { this.state = 'spraying'; this._stall = 0; }
             }
         } else if (this.state === 'pushing') {
             this.pushT += dt;
@@ -4469,19 +4677,6 @@ class FireEngineVehicle {
                 pushMsg({ text: ':firetruck: Fire engine out of water.', cls: 'alert', ttl: 2600, key: 'fewater' });
             } else if (this.noThreatT > 30) this.state = 'returning';
             else this.pushWork(dt);
-        } else if (this.state === 'spraying') {
-            const t = this.target;
-            if (!t || !(t.fire > 0) || !t.alive) { this.state = 'responding'; this.idle = 0; this.target = null; }
-            else if (rectDist(this.x, this.y, t) > FE_RANGE * 1.2) this.state = 'responding';
-            else {
-                this.spraying = true;
-                this.water -= FE_USE * dt;
-                hoseBuilding(t, FE_KNOCK * dt);
-                for (const o of sceneryBuildings) {                       // soak the neighbours so the fire can't jump to them
-                    if (o !== t && o.alive && buildingGap(t, o) <= FIRE_SPREAD_GAP) o.wet = Math.max(o.wet || 0, 8);
-                }
-                if (this.water <= 0) { this.water = 0; this.state = 'returning'; pushMsg({ text: ':firetruck: Fire engine out of water.', cls: 'alert', ttl: 2600, key: 'fewater' }); }
-            }
         } else if (this.state === 'returning') {
             vehicleMove(this, home.x, home.y, dt, FE_SPEED);
             const dh = Math.hypot(home.x - this.x, home.y - this.y);
@@ -4573,122 +4768,28 @@ function deployFireEngine(auto) {
     if (game.fireEngine && game.fireEngine.alive) { if (!auto) showToast(':firetruck: The fire engine is already out.'); return; }
     if ((game.fireCooldown || 0) > 0) { if (!auto) showToast(':firetruck: Refilling — ' + Math.ceil(game.fireCooldown) + 's.'); return; }
     game.fireEngine = new FireEngineVehicle();
-    showToast(auto ? ':firetruck: Fire engine on its way.' : ':firetruck: Fire engine dispatched.');
+    showToast(auto ? ':firetruck: Fire service on its way to hose the horde back.' : ':firetruck: Fire engine dispatched.');
     renderOptionsPanel();
 }
 function updateFireEngine(dt) {
-    updateBuildingFires(dt);
-    if (game.waveState === 'active' && !game.gameOver && (game.waveNumber || 1) >= 2) {      // the chaos of a wave can set a building alight
-        game._chaosT = (game._chaosT === undefined ? 30 : game._chaosT) - dt;
-        if (game._chaosT <= 0) { game._chaosT = Math.max(28, 80 - (game.waveNumber || 1) * 4) + Math.random() * 30; chaosFire(); }
-    }
     if (game.fireCooldown > 0) {
         game.fireCooldown = Math.max(0, game.fireCooldown - dt);
         game._fePanel = (game._fePanel || 0) + dt;
         if (game.selectedSyndicate === STATION_INDEX && game._fePanel > 1) { game._fePanel = 0; renderOptionsPanel(); }
     }
     if (game.fireEngine && game.fireEngine.alive) game.fireEngine.update(dt);
-    game._autoFeT = (game._autoFeT || 0) + dt;
-    if (game.autoFireEngine !== false && game._autoFeT > 1 && !(game.fireEngine && game.fireEngine.alive) && !((game.fireCooldown || 0) > 0) ) {
-        game._autoFeT = 0;
-        if (sceneryBuildings.some(b => b.alive && b.fire >= FE_AUTO_MIN)) deployFireEngine(true);     // auto-deploy once a fire has taken hold
-        else if (game.waveState === 'active' && !game.gameOver) { const th = stationThreat(); if (th && th.count >= 5) deployFireEngine(true); }     // ...or when the horde is pressing a syndicate
-    }
 }
 function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
-function flameShape(ctx, cx, by, fw, fh, sway, col) {
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.moveTo(cx - fw / 2, by);
-    ctx.quadraticCurveTo(cx - fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + sway, by - fh);
-    ctx.quadraticCurveTo(cx + fw * 0.42 + sway * 0.3, by - fh * 0.55, cx + fw / 2, by);
-    ctx.closePath(); ctx.fill();
-}
-function drawBuildingFires(ctx) {
-    const t = (game.lastTime || 0) / 1000;
-    for (const b of sceneryBuildings) {
-        const burning = b.fire > 0 && b.alive, smouldering = (b.smoulder || 0) > 0 && b.alive;
-        if (!burning && !smouldering) continue;
-        const x = b.x0 * TILE - game.camera.x, y = b.y0 * TILE - game.camera.y, w = b.wT * TILE, h = b.hT * TILE;
-        if (x > game.width + 40 || y > game.height + 40 || x + w < -40 || y + h < -70) continue;
-        const I = burning ? b.fire : 0.12;
-        const seed = b.x0 * 13.7 + b.y0 * 7.1;
-        ctx.save();
-        if (burning) {
-            const glow = ctx.createRadialGradient(x + w / 2, y + h * 0.45, 0, x + w / 2, y + h * 0.45, Math.max(w, h) * 0.75);
-            glow.addColorStop(0, 'rgba(255,150,40,' + (0.30 * I).toFixed(2) + ')'); glow.addColorStop(1, 'rgba(255,90,10,0)');
-            ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = glow;
-            ctx.fillRect(x - w * 0.4, y - h * 0.5, w * 1.8, h * 2);
-            ctx.globalCompositeOperation = 'source-over';
-            const n = Math.min(26, Math.max(3, Math.round((w / 7) * (0.35 + 0.65 * I))));
-            for (let i = 0; i < n; i++) {
-                const fx = x + 4 + hash01(seed + i * 3.1) * (w - 8);
-                const by = y + h * (0.22 + 0.5 * hash01(seed + i * 7.7));
-                const fl = 0.75 + 0.25 * Math.sin(t * 9 + i * 1.7);
-                const fh = (7 + 17 * I) * (0.65 + 0.35 * hash01(seed + i * 5.3)) * fl;
-                const fw = 6 + 5 * I;
-                const sway = Math.sin(t * 7 + i * 2.1) * fw * 0.28;
-                flameShape(ctx, fx, by, fw, fh, sway, 'rgba(226,64,14,0.92)');
-                flameShape(ctx, fx, by, fw * 0.66, fh * 0.74, sway * 0.8, 'rgba(255,152,28,0.95)');
-                flameShape(ctx, fx, by, fw * 0.34, fh * 0.46, sway * 0.6, 'rgba(255,232,120,0.95)');
-            }
-        }
-        for (let k = 0; k < 3; k++) {                                          // smoke drifting up and to the right
-            const sx0 = x + w * (0.22 + 0.28 * k);
-            for (let j = 0; j < 6; j++) {
-                const u = (t * 0.32 + j / 6 + k * 0.31) % 1;
-                const py = y + h * 0.25 - u * (h * 0.9 + 14), px = sx0 + Math.sin(u * 6 + k) * 6 + u * 14;
-                ctx.fillStyle = 'rgba(48,48,54,' + (0.34 * (1 - u) * (burning ? 0.5 + 0.5 * I : 0.5)).toFixed(3) + ')';
-                ctx.beginPath(); ctx.arc(px, py, 4 + u * 10, 0, Math.PI * 2); ctx.fill();
-            }
-        }
-        if ((b.sprayed || 0) > 0) {                                           // steam where the hose hits
-            for (let i = 0; i < 8; i++) {
-                const u = (t * 0.9 + i / 8) % 1;
-                ctx.fillStyle = 'rgba(240,245,250,' + (0.4 * (1 - u)).toFixed(3) + ')';
-                ctx.beginPath(); ctx.arc(x + w * (0.2 + 0.6 * hash01(seed + i)), y + h * 0.35 - u * 22, 3 + u * 7, 0, Math.PI * 2); ctx.fill();
-            }
-        }
-        ctx.restore();
-    }
-}
-
-// Zombie-side extras: a building that burns down turns to rubble; fires also start from the chaos of the waves; HUD rows for the panel.
-function wreckBuilding(b, byFire){
-    b.hp = 0; b.alive = false; b.fire = 0; b.smoulder = 0;
-    showToast(':fire: A building has burnt down.');
-    composeTerrain();                                  // the scenery layer redraws it as rubble
-}
-function chaosFire(){
-    const pts = game.officers.filter(o => o.alive && !o.isAllOut);
-    if (!pts.length) return;
-    const c = pts[Math.floor(Math.random() * pts.length)];
-    const cands = sceneryBuildings.filter(b => {
-        if (!b.alive || b.maxHp <= 1 || b.fire > 0 || /park|play|garden/.test(b.key)) return false;
-        const d = Math.hypot(b.tx * TILE - c.x, b.ty * TILE - c.y);
-        return d > TILE * 3 && d < TILE * 14;
-    });
-    if (!cands.length) return;
-    const b = cands[Math.floor(Math.random() * cands.length)];
-    b.hp = Math.min(b.hp, b.maxHp * 0.65);
-    igniteBuilding(b, 0.25);
-}
 function updateFireHud(panel, showHeal){
     const $ = id => document.getElementById(id);
-    let burning = 0, heat = 0;
-    for (const b of sceneryBuildings) if (b.alive && b.fire > 0){ burning++; heat += b.fire; }
     const fe = game.fireEngine && game.fireEngine.alive ? game.fireEngine : null;
-    const showFire = burning > 0 || !!fe;
+    const showFire = !!fe;
     $('fire-rows').classList.toggle('show', showFire);
     if (showFire){
-        $('fire-fill').style.width = Math.round(burning ? (heat / burning) * 100 : 0) + '%';
-        $('fire-num').textContent = burning;
         let fill = 100, label = 'Ready', wait = false;
-        if (fe){
-            if (fe.state === 'spraying'){ fill = Math.round(fe.water / FE_TANK * 100); label = fill + '%'; }
-            else if (fe.state === 'responding'){ fill = 35; label = 'Out'; }
-            else { fill = 100; label = 'Back'; wait = true; }
-        } else if ((game.fireCooldown || 0) > 0){ fill = Math.round((1 - game.fireCooldown / FE_COOLDOWN) * 100); label = Math.ceil(game.fireCooldown) + 's'; wait = true; }
+        if (fe.state === 'pushing'){ fill = Math.round(fe.water / FE_TANK * 100); label = fill + '%'; }
+        else if (fe.state === 'responding'){ fill = 35; label = 'Out'; }
+        else { fill = 100; label = 'Back'; wait = true; }
         $('fe-fill').style.width = fill + '%';
         $('fe-fill').className = 'stat-fill amb' + (wait ? ' wait' : '');
         if (panel._fe !== label){ panel._fe = label; $('fe-num').textContent = label; }
@@ -5796,6 +5897,14 @@ function orderByFrontStrength(list, sy, tactic){
     return prev.map(id => byId.get(id)).filter(Boolean);
 }
 function assignFormation(){ for (let idx = 0; idx < OFFICER_SYNDICATES; idx++) assignFormationForSyndicate(idx); }
+// A line normally faces one of the four compass directions. On a diagonal street it may face one of the four diagonals.
+function snapFacing8(fx, fy){
+    fx = fx || 0; fy = fy || 0;
+    if (!fx && !fy) fx = 1;
+    const ax = Math.abs(fx), ay = Math.abs(fy), m = Math.max(ax, ay);
+    if (ax > m * 0.4 && ay > m * 0.4) return [Math.sign(fx) * Math.SQRT1_2, Math.sign(fy) * Math.SQRT1_2];
+    return ax >= ay ? [Math.sign(fx), 0] : [0, Math.sign(fy)];
+}
 function assignFormationForSyndicate(idx){
     if (hostOf(idx) !== idx) return;      // merged into / reinforcing another syndicate: it takes that line's slots
     let alive = game.officers.filter(o => o.alive && !o.isAllOut && o.state === 'active' && hostOf(o.syndicateIndex) === idx);
@@ -5806,8 +5915,7 @@ function assignFormationForSyndicate(idx){
     const cx = sy.commandX, cy = sy.commandY;
     const tactic = activeTacticOf(sy);
     if (tactic !== 'pulse') alive = orderByFrontStrength(alive, sy, tactic);
-    let fx = sy.facingX || 1, fy = sy.facingY || 0;
-    if (Math.abs(fx) > Math.abs(fy)){ fx = Math.sign(fx)||1; fy = 0; } else { fx = 0; fy = Math.sign(fy)||1; }
+    let [fx, fy] = snapFacing8(sy.facingX, sy.facingY);
     const px = fy, py = -fx;
     const setSlot = (o, x, y) => {
         if (isValidOfficerPosition(x, y)){ o.targetX = x; o.targetY = y; o._snapRaw = null; return; }
@@ -5829,7 +5937,7 @@ function assignFormationForSyndicate(idx){
             const end = Math.min(alive.length, idx2 + perLine);
             const count = end - start;
             if (count <= 0) continue;
-            const lineDist = half + TILE*0.5;
+            const lineDist = (d.diag ? half * 1.4142 : half) + TILE*0.5;      // a diagonal arm opens out further from the middle
             const lx = j.x + d.fx*lineDist;
             const ly = j.y + d.fy*lineDist;
             const roadSpan = half*2 - TILE*0.5;
@@ -6123,6 +6231,10 @@ function faceAcrossRoad(sy){
     } else if (axis === 'v'){     // road runs north-south
         sy.facingY = (sy.facingX === 0 && sy.facingY) ? Math.sign(sy.facingY) : (sy.commandY < BASE_TILE_Y * TILE ? -1 : 1);
         sy.facingX = 0;
+    } else if (axis === 'd' && sy.arriveVec){     // a diagonal street: face along it, away from the station
+        const v = sy.arriveVec, out = (sy.commandX - BASE_TILE_X * TILE) * v.x + (sy.commandY - BASE_TILE_Y * TILE) * v.y;
+        const k = out >= 0 ? 1 : -1;
+        sy.facingX = v.x * k; sy.facingY = v.y * k;
     }
     sy.arriveVec = null;
 }
@@ -6233,6 +6345,66 @@ function commandMove(dx, dy){
         assignFormation(); updateSelectionUI();
     }
 }
+// On a diagonal street the line turns to run ALONG it (not just north/south/east/west), so File Left and
+// File Right keep hugging the same kerb the whole way instead of bunching into a block while it marches.
+function diagSegNear(x, y, slack){
+    const segs = MAPGEO && MAPGEO.dSegs;
+    if (!segs || !segs.length) return null;
+    const tx = x / TILE - 0.5, ty = y / TILE - 0.5;
+    let best = null, bd = Infinity;
+    for (const sg of segs){
+        const d = MAPGEO.distToDiag(sg, tx, ty);
+        if (d < bd){ bd = d; best = sg; }
+    }
+    return (best && bd <= MAPGEO.hw + (slack === undefined ? 1.4 : slack)) ? best : null;
+}
+function diagHeading(x, y, ux, uy){
+    const sg = diagSegNear(x, y);
+    if (!sg) return null;
+    const dot = ux * sg.vx + uy * sg.vy;
+    if (Math.abs(dot) < 0.88) return null;
+    const k = dot >= 0 ? 1 : -1;
+    return [sg.vx * k, sg.vy * k];
+}
+// A diagonal petal: one step along the diagonal street the syndicate is on, staying on its centre line.
+function diagStepFor(sy, dx, dy){
+    const sg = diagSegNear(sy.commandX, sy.commandY, 1.0);
+    if (!sg) return null;
+    const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const dot = ux * sg.vx + uy * sg.vy;
+    if (Math.abs(dot) < 0.88) return null;
+    const k = dot >= 0 ? 1 : -1;
+    const x0 = (sg.x1 + 0.5) * TILE, y0 = (sg.y1 + 0.5) * TILE;
+    const t = (sy.commandX - x0) * sg.vx + (sy.commandY - y0) * sg.vy + k * TILE;
+    if (t < -TILE * 0.5 || t > sg.len * TILE + TILE * 0.5) return null;               // that is the end of the street: use the straight petals
+    const nx = x0 + sg.vx * t, ny = y0 + sg.vy * t;
+    if (!isValidOfficerPosition(nx, ny)) return null;
+    return { x: nx, y: ny, fx: sg.vx * k, fy: sg.vy * k };
+}
+function commandMoveDiag(dx, dy){
+    if (isVehicleIdx(game.selectedSyndicate)){ const l = Math.hypot(dx, dy); commandMoveVehicle(dx / l, dy / l); return; }
+    if (game.selectedSyndicate >= OFFICER_SYNDICATES) return;
+    const sy0 = game.syndicates[game.selectedSyndicate];
+    if (!sy0) return;
+    const step = diagStepFor(sy0, dx, dy);
+    if (!step) return;
+    leaveLineIfPartner(game.selectedSyndicate);
+    const sy = ensureSyndicateState(game.selectedSyndicate);
+    sy.post = null; sy.arriveAxis = null; sy.path = null; sy.pathIdx = 0;
+    sy.commandX = step.x; sy.commandY = step.y; sy.goalX = step.x; sy.goalY = step.y;
+    sy.facingX = step.fx; sy.facingY = step.fy;
+    commanderShout(game.selectedSyndicate, 'Move along the diagonal!');
+    assignFormation(); updateSelectionUI();
+}
+function canMoveDiag(dx, dy){
+    if (isVehicleIdx(game.selectedSyndicate)){
+        if (!vehicleAt(game.selectedSyndicate)) return false;
+        return !!(MAPGEO && MAPGEO.dSegs && MAPGEO.dSegs.length);
+    }
+    if (game.selectedSyndicate >= OFFICER_SYNDICATES) return false;
+    const sy = game.syndicates[game.selectedSyndicate];
+    return !!(sy && diagStepFor(sy, dx, dy));
+}
 function commandMoveVehicle(dx, dy){
     const v = vehicleAt(game.selectedSyndicate);
     if (!v) return;
@@ -6290,7 +6462,7 @@ function commandSyndicateTo(worldX, worldY, spot){
     const sy = ensureSyndicateState(game.selectedSyndicate);
     sy.post = null;
     sy.arriveAxis = spot ? spot.dir : null;
-    sy.arriveVec = null;
+    sy.arriveVec = (spot && spot.dir === 'd') ? { x: spot.vx, y: spot.vy } : null;
     pathSyndicateTo(sy, worldX, worldY);
     updateSelectionUI();
 }
@@ -6339,7 +6511,7 @@ function updateAutoFacing(dt){
         sy._flipCd = Math.max(0, (sy._flipCd || 0) - 0.3);
         const dx = best.x - cx, dy = best.y - cy;
         const along = dx * fx0 + dy * fy0;                                  // + in front of the line, - behind it
-        const beside = Math.abs(fy0 === 0 ? dy : dx);                      // how far to one side
+        const beside = Math.abs(dx * fy0 - dy * fx0);                      // how far to one side (works for diagonal lines too)
         if (along < -TILE * 4 && -along > beside * 0.6 && sy._flipCd <= 0){
             sy.facingX = -fx0; sy.facingY = -fy0;
             sy._flipCd = 3;
@@ -6364,15 +6536,20 @@ function updateSyndicateMovement(dt){
             const ux = dx/d, uy = dy/d;
             sy.commandX += ux*step; sy.commandY += uy*step;
             budget -= step;
-            const ax = Math.abs(ux), ay = Math.abs(uy);
-            const wasHoriz = sy.facingY === 0;
-            const goHoriz = wasHoriz ? ax >= ay*0.6 : ax > ay*1.6;
-            if (goHoriz){
-                const sx = Math.sign(ux) || sy.facingX || 1;
-                if (sy.facingX !== sx || sy.facingY !== 0){ sy.facingX = sx; sy.facingY = 0; }
+            const dgf = diagHeading(sy.commandX, sy.commandY, ux, uy);
+            if (dgf){
+                sy.facingX = dgf[0]; sy.facingY = dgf[1];             // marching along a diagonal street: face along it
             } else {
-                const sY = Math.sign(uy) || sy.facingY || 1;
-                if (sy.facingX !== 0 || sy.facingY !== sY){ sy.facingX = 0; sy.facingY = sY; }
+                const ax = Math.abs(ux), ay = Math.abs(uy);
+                const wasHoriz = sy.facingY === 0;
+                const goHoriz = wasHoriz ? ax >= ay*0.6 : ax > ay*1.6;
+                if (goHoriz){
+                    const sx = Math.sign(ux) || sy.facingX || 1;
+                    if (sy.facingX !== sx || sy.facingY !== 0){ sy.facingX = sx; sy.facingY = 0; }
+                } else {
+                    const sY = Math.sign(uy) || sy.facingY || 1;
+                    if (sy.facingX !== 0 || sy.facingY !== sY){ sy.facingX = 0; sy.facingY = sY; }
+                }
             }
             if (step >= d - 0.001) sy.pathIdx++;
         }
@@ -6424,6 +6601,11 @@ function triggerAllOut(){
         n++;
     }
     showToast(':siren: ALL OUT! Officers pouring out to block the station junction!');
+    // The fire service comes out too: the engine takes post outside the station and the crew hose the horde back, so the line can regroup.
+    if (!(game.fireEngine && game.fireEngine.alive)){
+        if ((game.fireCooldown || 0) > 0) pushMsg({ text: ':firetruck: Fire engine is refilling (' + Math.ceil(game.fireCooldown) + 's).', cls: 'alert', ttl: 2600, key: 'fecool' });
+        else deployFireEngine(true);
+    }
     updateAllOutButton();
 }
 function updateAllOutButton(){
@@ -6837,11 +7019,6 @@ function renderOptionsPanel(){
         else fb.textContent = ':firetruck: Send Fire Engine';
         fb.addEventListener('click', () => deployFireEngine());
         panel.appendChild(fb);
-        const fab = document.createElement('button');
-        fab.textContent = ':repeat: Auto Fire Engine: ' + (game.autoFireEngine !== false ? 'ON' : 'OFF');
-        if (game.autoFireEngine !== false) fab.classList.add('active-choice');
-        fab.addEventListener('click', () => { game.autoFireEngine = game.autoFireEngine === false; renderOptionsPanel(); });
-        panel.appendChild(fab);
 
         return;
     }
@@ -6980,9 +7157,9 @@ const DPAD_PADS = [
         mk('circle', { r: 14, class: 'dp-hub' }, svg);
         mk('circle', { r: 3, class: 'dp-dot' }, svg);
     }
-function moveByPad(dx, dy){ if (!(dx && dy)) commandMove(dx, dy); }
+function moveByPad(dx, dy){ if (dx && dy) commandMoveDiag(dx, dy); else commandMove(dx, dy); }
 function updateMoveButtons(){
-    for (const p of DPAD_PADS){ const el = document.getElementById(p.id); if (el) el.classList.toggle('off', (p.dx && p.dy) ? true : !canMove(p.dx, p.dy)); }
+    for (const p of DPAD_PADS){ const el = document.getElementById(p.id); if (el) el.classList.toggle('off', !((p.dx && p.dy) ? canMoveDiag(p.dx, p.dy) : canMove(p.dx, p.dy))); }
 }
 function dropMsg(el, now){
     if (!el || !el.parentNode) return;
@@ -7372,6 +7549,8 @@ function drawWorldAndClouds(ctx){
         const sx = Math.max(0, cam.x), sy = Math.max(0, cam.y);
         const ex = Math.min(mw, cam.x + game.width), ey = Math.min(mh, cam.y + game.height);
         if (ex > sx && ey > sy) ctx.drawImage(game.terrainCanvas, sx, sy, ex-sx, ey-sy, sx-cam.x, sy-cam.y, ex-sx, ey-sy);
+        drawWaterOverlay(ctx);
+        drawAnimatedScenery(ctx);
     }
     if (!game.cloudBase) return;
     const now = performance.now()/1000;
@@ -7422,7 +7601,7 @@ function handleTap(clientX, clientY){
         }
         // a junction centre wins if the tap is on it: the vehicle parks right in the middle of the crossroads
         let jBest = null, jD = TILE * 3.2;
-        if (roadLayout) for (const j of roadLayout.junctions){
+        if (roadLayout) for (const j of roadLayout.junctions.concat(roadLayout.diagJ || [])){
             if (j.isBase) continue;
             const d = Math.hypot(j.x - wx, j.y - wy);
             if (d < jD){ jD = d; jBest = j; }
@@ -7691,7 +7870,6 @@ function render(){
     }
     drawProjectiles(ctx);
     drawAttackRings(ctx);
-    drawBuildingFires(ctx);
     drawJunctionPosts(ctx);
     drawSyndicateRoadDots(ctx);
     if (isVehicleIdx(game.selectedSyndicate) && vehicleAt(game.selectedSyndicate)){
@@ -7707,7 +7885,7 @@ function render(){
             ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.stroke();
         }
         // junction centres: tap one to park the vehicle in the middle of the crossroads
-        if (roadLayout) for (const j of roadLayout.junctions){
+        if (roadLayout) for (const j of roadLayout.junctions.concat(roadLayout.diagJ || [])){
             if (j.isBase) continue;
             const sx = j.x - game.camera.x, sy = j.y - game.camera.y;
             if (sx < -20 || sy < -20 || sx > game.width + 20 || sy > game.height + 20) continue;
@@ -7799,11 +7977,6 @@ function drawMinimap(){
     game.handlers.forEach(h => { if (!h.alive) return; ctx.fillStyle = '#7fd3a0'; ctx.fillRect(PX(h.x), PX(h.y), 2, 2); });
     if (game.ambulance && game.ambulance.alive){ ctx.fillStyle = '#5dff8a'; ctx.fillRect(PX(game.ambulance.x) - 1, PX(game.ambulance.y) - 1, 3, 3); }
     if (game.fireEngine && game.fireEngine.alive){ ctx.fillStyle = '#5dff8a'; ctx.fillRect(PX(game.fireEngine.x) - 1, PX(game.fireEngine.y) - 1, 3, 3); }
-    for (const b of sceneryBuildings){                                       // burning buildings flicker orange on the minimap
-        if (!b.alive || !(b.fire > 0)) continue;
-        ctx.fillStyle = (Math.floor((game.lastTime || 0) / 300) % 2) ? '#ffb02e' : '#ff5a1e';
-        ctx.fillRect(PX(b.tx * TILE) - 2, PX(b.ty * TILE) - 2, 5, 5);
-    }
     game.commanders.forEach(c => { if (!c.alive) return; ctx.fillStyle = '#ffe066'; ctx.fillRect(PX(c.x) - 0.5, PX(c.y) - 0.5, 3, 3); });
     game.acidTeams.forEach(t => { if (!t.alive) return; ctx.fillStyle = t.state === 'spraying' ? '#f0f080' : '#c8d040'; ctx.fillRect(PX(t.x), PX(t.y), 2, 2); });
     for (const k in game.vehicles){
@@ -8073,11 +8246,7 @@ function setupTestTools(){
         for (const list of [game.officers, game.grabbers, game.handlers, game.commanders, game.acidTeams, game.k9s]) for (const o of list) if (o.alive && o.maxHp) o.hp = o.maxHp;
         game.baseHp = BASE_MAX_HP; game.morale = MORALE_MAX; showToast(':plus: Everyone healed');
     });
-    $('t-fire').addEventListener('click', () => {
-        const near = sceneryBuildings.filter(b => b.alive && b.maxHp > 1 && !(b.fire > 0) && !/park|play|garden/.test(b.key))
-            .sort((a, b) => Math.hypot(a.tx * TILE - game.camera.x - game.width / 2, a.ty * TILE - game.camera.y - game.height / 2) - Math.hypot(b.tx * TILE - game.camera.x - game.width / 2, b.ty * TILE - game.camera.y - game.height / 2));
-        if (near.length){ near[0].hp = Math.min(near[0].hp, near[0].maxHp * 0.6); igniteBuilding(near[0], 0.35); }
-    });
+    $('t-fire').addEventListener('click', () => { deployFireEngine(true); });
     $('t-walkers').addEventListener('click', () => testSpawn('walker', 12));
     $('t-hounds').addEventListener('click', () => testSpawn('hound', 3));
     $('t-brutes').addEventListener('click', () => testSpawn('brute', 3));
